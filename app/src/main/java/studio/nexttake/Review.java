@@ -22,7 +22,8 @@ public final class Review extends Widgets {
     String project;
     Script script;
     Takes takes;
-    private TextView summary,preview;
+    private TextView summary,preview,export,history;
+    private MovieExport job;
     private ListView list;
     private ExoPlayer player;
     private Dialog playback;
@@ -62,7 +63,12 @@ public final class Review extends Widgets {
         add(root,list,FULL,0,1);
         footer=column();pad(footer,16,12);footer.setBackgroundColor(PANEL);
         preview=button("▶   Preview all",()->play(takes.cut(),"Preview selected takes"));
-        add(footer,preview,FULL,50,0);
+        LinearLayout tools=row();
+        add(tools,preview,0,46,1);gap(tools,8);
+        history=button("Exports",this::exports);add(tools,history,0,46,1);
+        footer.addView(tools);gap(footer,9);
+        export=primary("Export full video",this::exportOptions);
+        add(footer,export,FULL,52,0);
         root.addView(footer);
         update();
         int pos=getIntent().getIntExtra("scene",0);
@@ -72,6 +78,8 @@ public final class Review extends Widgets {
         int n=takes.cut().size(),missing=takes.missing(),skipped=script.scenes.size()-n-missing;
         summary.setText(n+" selected    ·    "+missing+" unrecorded"+(skipped>0?"    ·    "+skipped+" skipped":""));
         enabled(preview,n>0);
+        enabled(export,n>0);
+        enabled(history,!savedKeys().isEmpty());
         ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
     }
     private View card(int i){
@@ -192,7 +200,72 @@ public final class Review extends Widgets {
         playback.setOnDismissListener(d->{view.setPlayer(null);releasePlayer();});
         playback.show();player.prepare();player.play();
     }
+    private List<String> savedKeys(){
+        ArrayList<String> keys=new ArrayList<>();
+        for(String k:prefs.getAll().keySet())if(k.startsWith("movie."+project+"."))keys.add(k);
+        keys.sort(Collections.reverseOrder());return keys;
+    }
+    private void exports(){
+        Sheet s=new Sheet("Exported videos");
+        s.label("Movies / NextTake / Exports");
+        for(String key:savedKeys()){
+            Uri uri=Uri.parse(prefs.getString(key,""));
+            String stamp=key.substring(key.lastIndexOf('.')+1);
+            LinearLayout line=row();
+            add(line,button("▶  "+stamp,()->play(Collections.singletonList(uri),script.title)),0,48,1);
+            gap(line,6);add(line,button("Share",()->share(uri)),80,48,0);
+            s.box.addView(line);gap(s.box,7);
+        }
+        s.show();
+    }
+    private void exportOptions(){
+        if(job!=null)return;
+        List<Uri> clips=takes.cut();
+        Sheet s=new Sheet("Export full video");
+        s.label(clips.size()+" selected clips in script order   ·   MP4   ·   9:16");
+        if(takes.missing()>0){
+            TextView warn=text(takes.missing()+" unrecorded scenes will be left out. Record them first or export the selected clips below.",15,0xffffca87,true);
+            s.box.addView(warn);
+        }
+        s.label("Your original takes stay on your phone. Keep this screen open until saving finishes.");
+        for(int width:new int[]{1080,720,2160}){
+            String title=width==1080?"1080p   ·   Full HD":width==720?"720p   ·   Smaller file":"4K   ·   Ultra HD";
+            s.action("Export   "+title,width==1080,()->{s.close();render(clips,width);});
+        }
+        s.show();
+    }
+    private void render(List<Uri> clips,int width){
+        String stamp=new java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss",Locale.US).format(new Date());
+        TextView state=text("Preparing "+clips.size()+" clips…",16,WHITE,true);
+        LinearLayout box=column();pad(box,24,15);box.addView(state);gap(box,12);
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);add(box,bar,FULL,16,0);
+        AlertDialog progress=new AlertDialog.Builder(this).setTitle("Exporting video").setView(box)
+            .setCancelable(false).setNegativeButton("Cancel",null).show();
+        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{if(job!=null)job.cancel();});
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        job=new MovieExport(this,new MovieExport.Listener(){
+            public void progress(int n){
+                bar.setIndeterminate(false);bar.setProgress(n);state.setText(n==99?"Saving to Gallery…":n+"% complete");
+            }
+            public void complete(Uri video,String error){
+                job=null;
+                if(video!=null)prefs.edit().putString("movie."+project+"."+stamp,video.toString()).apply();
+                if(isDestroyed()||isFinishing())return;
+                progress.dismiss();getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                update();
+                if(video!=null)new AlertDialog.Builder(Review.this).setTitle("Video saved")
+                    .setMessage("Your full video is in Movies/NextTake/Exports.")
+                    .setPositiveButton("Play",(d,w)->play(Collections.singletonList(video),script.title))
+                    .setNeutralButton("Share",(d,w)->share(video)).setNegativeButton("Done",null).show();
+                else if(error!=null)new AlertDialog.Builder(Review.this).setTitle("Export failed").setMessage(error)
+                    .setPositiveButton("OK",null).show();
+                else toast("Export cancelled");
+            }
+        });
+        job.start(clips,width,script.slug()+"_Full_"+stamp);
+    }
     private void releasePlayer(){if(player!=null){player.release();player=null;}}
     protected void onPause(){if(player!=null)player.pause();super.onPause();}
-    protected void onDestroy(){releasePlayer();worker.shutdownNow();super.onDestroy();}
+    protected void onDestroy(){releasePlayer();worker.shutdownNow();super.onDestroy();if(job!=null)job.cancel();}
 }
