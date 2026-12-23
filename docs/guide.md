@@ -19,7 +19,7 @@ Drag up or down directly on ISO, shutter, EV, white balance, focus or LUT. Hold 
 | Drag on | Up and down | Sideways |
 | --- | --- | --- |
 | Shutter | Speed or the current angle | Shutter angle |
-| WB | Kelvin or presets | Tint where supported |
+| WB | Temperature in 10 K steps | Tint from −50 to +50 |
 | LUT | Look | Strength |
 | Format | Frame rate | Recording resolution |
 | Assist | Exposure or focus guide | Zebra threshold |
@@ -28,6 +28,16 @@ Drag up or down directly on ISO, shutter, EV, white balance, focus or LUT. Hold 
 Drag a zoom value to zoom, **Lens** to switch cameras or the idle timer to change the countdown. Stop recording before changing the lens or format.
 
 Volume up starts and stops. Volume down advances the cue. Use the sliders icon to set a countdown, select a camera or resolution, and control stabilization or the torch where available.
+
+## White balance
+
+Drag **WB** up to warm the image or down to cool it. The number changes in 10 K steps. Lift and swipe again to keep adjusting. Swipe sideways to adjust tint toward green or magenta. Tap **WB** for the two sliders. Hold **WB** to reset both adjustments and return to Auto.
+
+<img src="screenshots/wb.png" width="300" alt="White balance sliders showing 5630 K and a tint of plus four">
+
+The screenshot uses a sample portrait. The first manual adjustment starts from 5500 K, subject to the lens range. This is a starting point, not a reading of the current light. Switching lenses keeps your manual values within the new lens range. For automatic balance under steady lighting, return to Auto and tap **WB** to lock it where supported.
+
+Cameras that expose native Kelvin control use their own range. On the Pixel 8 Pro and other cameras without this control, the app estimates **2000–10000 K** from a fixed reference when available. Check skin tones in the preview. This adjustment is baked into new recordings before the LUT, even if the LUT itself is set to preview only.
 
 ## Review and export
 
@@ -69,7 +79,7 @@ Let me show you what happened.
 
 - The portrait viewfinder preserves a 9:16 frame. Front preview is mirrored. The encoder uses the unmirrored image. Android's camera texture transform is checked before applying orientation.
 - Tap zoom stops for quick framing. Tap **Lens** above the zoom stops or long-press a stop to select a physical lens where exposed. Android may switch optics or crop digitally in auto lens mode.
-- Choosing ISO or shutter sets both manually. EV returns to automatic exposure. White balance presets, auto lock, temperature, tint, focus distance, continuous AF, stabilization and flash depend on the selected device and sensor.
+- Choosing ISO or shutter sets both manually. EV returns to automatic exposure. Auto white balance lock, focus distance, continuous AF, stabilization and flash depend on the selected device and sensor.
 - Tap the format readout between Lens and Assist to change resolution, frame rate, H.264 or HEVC, target bitrate, microphone mode, recording white balance lock, selfie mirroring and anti-flicker options. The default is 1080p when available. 720p and 4K are listed when reported by the camera. Recording defaults to a 30 fps target, H.264 and AAC in MP4. The level meter during recording shows the peak microphone amplitude. Actual frame rate and supported encoder sizes depend on hardware, light and temperature. If a combination fails, try the automatic lens and a lower resolution.
 - Tap **LUT** to choose among 105 built-in looks. Tap a category, tap a portrait to apply that look, or hold the portrait to add or remove a favorite. The sample portraits show full strength. [Browse every look](looks.md).
 - **Record look** applies the current LUT to the recording. **Preview only** keeps the LUT off the saved clip. For custom looks, import a UTF-8 3D `.cube` with 2–64 samples per axis, red changing fastest and optional `DOMAIN_MIN` and `DOMAIN_MAX`. Imported tables are session-only.

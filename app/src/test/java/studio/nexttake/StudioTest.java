@@ -153,6 +153,46 @@ public class StudioTest {
             ShadowDialog.getLatestDialog().dismiss();
         }
     }
+    private void touch(View v,int action,float x,float y){
+        MotionEvent e=MotionEvent.obtain(100,200,action,x,y,0);
+        v.dispatchTouchEvent(e);e.recycle();
+    }
+    @Test public void dragWhiteBalanceOnFrontAndRearPresetCameras()throws Exception{
+        try(var activity=Robolectric.buildActivity(Studio.class).setup()){
+            Studio studio=activity.get();
+            var manager=studio.getSystemService(android.hardware.camera2.CameraManager.class);
+            View root=studio.findViewById(android.R.id.content);
+            View wb=find(root,"WB, swipe up or down to adjust, hold to reset");
+            Lens.Settings config=ReflectionHelpers.getField(studio,"config");
+            for(int facing:new int[]{0,1}){
+                var info=org.robolectric.shadows.ShadowCameraCharacteristics.newCameraCharacteristics();
+                var data=Shadows.shadowOf(info);
+                data.set(android.hardware.camera2.CameraCharacteristics.LENS_FACING,facing);
+                data.set(android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION,90);
+                data.set(android.hardware.camera2.CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES,new int[]{0,1,2,3,4,5,6,7,8});
+                data.set(android.hardware.camera2.CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE,true);
+                String id="test"+facing;
+                Shadows.shadowOf(manager).addCamera(id,info);
+                ReflectionHelpers.setField(studio,"lens",new Lens(manager,id,id));
+                ReflectionHelpers.setField(studio,"ready",true);
+                touch(wb,0,0,0);touch(wb,2,0,-130);touch(wb,1,0,-130);
+                assertTrue(config.temp>5500);
+                assertEquals(0,config.temp%10);
+                assertNotNull(find(root,config.temp+"K"));
+                touch(wb,0,0,0);touch(wb,2,0,230);touch(wb,1,0,230);
+                assertTrue(config.temp<5500);
+                int kelvin=config.temp;
+                touch(wb,0,0,0);touch(wb,2,140,0);touch(wb,1,140,0);
+                assertTrue(config.tint>0);
+                assertEquals(kelvin,config.temp);
+                touch(wb,0,0,0);
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700));
+                touch(wb,1,0,0);
+                assertEquals(1,config.wb);
+                assertEquals(0,config.tint);
+            }
+        }
+    }
     @Test public void colorLibrary()throws Exception{
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         var db=RuntimeEnvironment.getApplication().getSharedPreferences("studio",0);

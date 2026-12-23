@@ -1,5 +1,11 @@
 # Next Take release history
 
+## [1.4.1](https://github.com/yohannest84/next-take/releases/tag/v1.4.1) · Kelvin white balance
+
+- Drag **WB** in 10 K steps, swipe sideways for tint or hold for Auto. Tap for [temperature and tint sliders](docs/guide.md#white-balance).
+- Keep manual settings when switching lenses, within the new camera’s range.
+- Added approximate 2000–10000 K control for cameras without native Kelvin support. The change applies to both preview and recording before creative LUTs.
+
 ## [1.4](https://github.com/yohannest84/next-take/releases/tag/v1.4) · Zinc and 100 new looks
 
 - Applied the Zinc palette to camera controls, script prompts, scene review, the timeline and desktop script editor. Camera footage stays independent of the interface palette.

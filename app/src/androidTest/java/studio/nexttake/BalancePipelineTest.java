@@ -4,6 +4,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.hardware.camera2.CameraMetadata;
+import android.hardware.camera2.CameraManager;
+import androidx.test.platform.app.InstrumentationRegistry;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Handler;
@@ -16,6 +18,34 @@ import static org.junit.Assert.*;
 
 /** Exercise the real camera shader with synthetic pixels and no camera or microphone. */
 public class BalancePipelineTest {
+    @Test public void verifyTemperatureScaleForEachAvailableCamera() throws Exception {
+        var app=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        CameraManager manager=app.getSystemService(CameraManager.class);
+        int tested=0;
+        for(String id:manager.getCameraIdList()){
+            Lens lens=new Lens(manager,id,null);
+            if(lens.sizes.isEmpty())continue;
+            WhiteBalance wb=lens.balance;
+            assertTrue(wb.steps>0);
+            assertEquals(wb.min,wb.kelvin(0));
+            assertEquals(wb.max,wb.kelvin(wb.steps));
+            if(wb.manualMode!=CameraMetadata.CONTROL_AWB_MODE_AUTO)
+                assertTrue(Lens.has(lens.wb,wb.manualMode));
+            Lens.Settings s=new Lens.Settings();
+            s.wb=CameraMetadata.CONTROL_AWB_MODE_OFF;
+            float[] gain=new float[3];
+            float last=0;
+            for(int i=0;i<=wb.steps;i++){
+                s.temp=wb.kelvin(i);
+                wb.gains(s,gain);
+                if(!wb.nativeCct())assertTrue(gain[0]/gain[2]>last);
+                last=gain[0]/gain[2];
+            }
+            android.util.Log.i("BalanceTest",(lens.front?"Front":"Rear")+" "+wb.min+"-"+wb.max+" native="+wb.nativeCct());
+            tested++;
+        }
+        assertTrue(tested>0);
+    }
     @Test public void temperatureReachesPreviewAndMovieWithPreviewOnlyLut() throws Exception {
         HandlerThread worker=new HandlerThread("Balance test");
         worker.start();
