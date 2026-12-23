@@ -10,8 +10,8 @@ import android.text.*;
 import java.util.function.*;
 
 abstract class Widgets extends Activity {
-    static final int WHITE=0xfffaf9f6, AMBER=0xffffc35c, MUTED=0xffb2b0ab, DIM=0xff2b2b2b,
-        INK=0xff101010, PANEL=0xff1c1c1c, EDGE=0xff353535, RED=0xffff493d;
+    static final int WHITE=0xfff7f9fd, ZINC=0xffa4b4ce, MUTED=0xffbfcade, DIM=0xff2b3340,
+        INK=0xff0f1115, PANEL=0xff1d222c, EDGE=0xff373f4e, RED=0xffff493d;
     static final int FULL=-1, FIT=-2, CENTER=Gravity.CENTER;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable shape(int bg,int radius) {
@@ -48,7 +48,7 @@ abstract class Widgets extends Activity {
         surface(v,DIM,9);v.setMinHeight(dp(46));v.setOnClickListener(x->action.run());return v;
     }
     TextView primary(String s,Runnable action) {
-        TextView v=button(s,action);v.setTextColor(INK);surface(v,AMBER,9);return v;
+        TextView v=button(s,action);v.setTextColor(INK);surface(v,ZINC,9);return v;
     }
     void enabled(View v,boolean on) {v.setEnabled(on);v.setAlpha(on?1:.38f);}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
@@ -101,7 +101,7 @@ abstract class Widgets extends Activity {
         protected void onDraw(Canvas c){
             super.onDraw(c);
             float x=getWidth()/2f,y=getHeight()/2f;
-            if(glyph!=Glyph.RECORD){glyph.draw(c,pen,x,y,dp(22),isSelected()?AMBER:tint);return;}
+            if(glyph!=Glyph.RECORD){glyph.draw(c,pen,x,y,dp(22),isSelected()?ZINC:tint);return;}
             float r=Math.min(x,y)*.89f;
             pen.setColor(WHITE);pen.setStrokeWidth(dp(2.5f));pen.setStyle(Paint.Style.STROKE);
             c.drawCircle(x,y,r,pen);pen.setColor(RED);pen.setStyle(Paint.Style.FILL);
@@ -121,7 +121,7 @@ abstract class Widgets extends Activity {
             w.setDimAmount(.35f);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             wrap.setBackground(shape(PANEL,18));pad(wrap,18,10);
-            View handle=new View(Widgets.this);handle.setBackground(shape(0xff575757,2));
+            View handle=new View(Widgets.this);handle.setBackground(shape(0xff566276,2));
             LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(dp(35),dp(4));grip.gravity=CENTER;wrap.addView(handle,grip);
             LinearLayout bar=row();TextView h=text(title,20,WHITE,true);single(h);
             add(bar,h,0,48,1);add(bar,new Icon(Glyph.CLOSE,"Close",this::close),46,46,0);
@@ -150,7 +150,7 @@ abstract class Widgets extends Activity {
         }
         void action(Glyph glyph,String name,boolean selected,Runnable run){
             TextView b=button(name,run);b.setGravity(Gravity.CENTER_VERTICAL);
-            pad(b,13,0);surface(b,selected?0xff382e20:DIM,9);b.setTextColor(selected?AMBER:WHITE);
+            pad(b,13,0);surface(b,selected?0xff35435a:DIM,9);b.setTextColor(selected?ZINC:WHITE);
             if(glyph!=null){
                 b.setCompoundDrawablePadding(dp(12));
                 b.setCompoundDrawables(glyph.drawable(b,dp(19)),null,null,null);
@@ -161,7 +161,7 @@ abstract class Widgets extends Activity {
             TextView v=text(label+"    "+format.apply(pos),15,WHITE,true);add(box,v,FULL,34,0);
             SeekBar s=new SeekBar(Widgets.this);s.setMax(max);s.setProgress(pos);
             s.setContentDescription(label);
-            android.content.res.ColorStateList accent=android.content.res.ColorStateList.valueOf(AMBER);
+            android.content.res.ColorStateList accent=android.content.res.ColorStateList.valueOf(ZINC);
             s.setProgressTintList(accent);s.setThumbTintList(accent);
             s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                 public void onStartTrackingTouch(SeekBar b){}

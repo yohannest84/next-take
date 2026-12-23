@@ -158,7 +158,7 @@ public final class Editor extends ExportScreen {
         b.setTextColor(WHITE);return b;
     }
     private void option(LinearLayout bar,Glyph glyph,String label,Runnable action){
-        TextView b=tool(glyph,label,action);b.setTextColor(0xffd3d1cb);
+        TextView b=tool(glyph,label,action);b.setTextColor(MUTED);
         b.setMinWidth(dp(66));b.setPadding(dp(9),dp(8),dp(9),dp(4));add(bar,b,FIT,58,0);
     }
     private void refresh(boolean autoplay){

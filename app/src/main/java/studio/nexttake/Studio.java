@@ -249,7 +249,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         grid.histogram=prefs.getBoolean("histogram",false);grid.safe=prefs.getBoolean("safe",false);
         frame.addView(grid);
         View target=new View(this);
-        GradientDrawable circle=shape(0,30);circle.setStroke(dp(2),AMBER);
+        GradientDrawable circle=shape(0,30);circle.setStroke(dp(2),ZINC);
         target.setBackground(circle);target.setVisibility(View.GONE);
         frame.addView(target,new FrameLayout.LayoutParams(dp(50),dp(50)));
         grid.setContentDescription("Tap subject to focus");
@@ -284,7 +284,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         FrameLayout.LayoutParams cardPos=new FrameLayout.LayoutParams(FULL,FIT,Gravity.TOP);
         cardPos.setMargins(dp(12),dp(10),dp(12),0);stage.addView(card,cardPos);
         LinearLayout info=row();info.setPadding(dp(16),0,dp(4),0);
-        indicator=text("",12,AMBER,true);indicator.setLetterSpacing(.05f);add(info,indicator,FIT,40,0);gap(info,10);
+        indicator=text("",12,ZINC,true);indicator.setLetterSpacing(.05f);add(info,indicator,FIT,40,0);gap(info,10);
         scene=text("",13,WHITE,true);single(scene);add(info,scene,0,40,1);
         takeCount=text("",12,MUTED,true);
         takeCount.setCompoundDrawables(Glyph.TAKES.drawable(takeCount,dp(15)),null,null,null);
@@ -309,22 +309,22 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
             gridOn=!gridOn;grid.thirds=gridOn;grid.invalidate();prefs.edit().putBoolean("grid",gridOn).apply();
             guide.setSelected(gridOn);
         });
-        guide.setSelected(gridOn);surface(guide,0xc4141414,24);add(tools,guide,44,44,0);
+        guide.setSelected(gridOn);surface(guide,0xc40f1115,24);add(tools,guide,44,44,0);
         zoomRow=row();zoomRow.setGravity(CENTER);add(tools,zoomRow,0,44,1);
-        flip=new Icon(Glyph.FLIP,"Switch front and rear camera",this::flip);surface(flip,0xc4141414,24);add(tools,flip,44,44,0);
+        flip=new Icon(Glyph.FLIP,"Switch front and rear camera",this::flip);surface(flip,0xc40f1115,24);add(tools,flip,44,44,0);
         LinearLayout pro=row();pro.setGravity(CENTER);pad(pro,13,0);
         lensButton=button("Lens",this::lenses);format=button("Format",this::formatOptions);
         assistButton=button("Assist",this::assists);
         inline(lensButton,Glyph.LENS,17);inline(format,Glyph.VIDEO,17);inline(assistButton,Glyph.EYE,17);
         for(TextView b:new TextView[]{lensButton,format,assistButton}){
             b.setTextSize(12);b.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,TypedValue.COMPLEX_UNIT_SP);
-            surface(b,0xda151515,8);
+            surface(b,0xda0f1115,8);
             if(b!=lensButton)gap(pro,6);
             add(pro,b,0,40,b==format?1.65f:1);
         }
         FrameLayout.LayoutParams pr=new FrameLayout.LayoutParams(FULL,dp(40),Gravity.BOTTOM);
         pr.bottomMargin=dp(64);stage.addView(pro,pr);
-        feedback=text("",14,INK,true);pad(feedback,16,9);feedback.setBackground(shape(AMBER,20));feedback.setVisibility(View.GONE);
+        feedback=text("",14,INK,true);pad(feedback,16,9);feedback.setBackground(shape(ZINC,20));feedback.setVisibility(View.GONE);
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(FIT,FIT,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         fp.bottomMargin=dp(110);stage.addView(feedback,fp);
         attachDials();
@@ -350,7 +350,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     }
 
     private void style(){
-        card.setBackground(shape((shade*255/100<<24)|0x101010,12));
+        card.setBackground(shape((shade*255/100<<24)|0x0f1115,12));
         lines.setTextSize(font);lines.setGravity(center?CENTER:Gravity.START);
         int height=stage.getHeight();
         int max=Math.max(dp(42),height-dp(214));
@@ -387,12 +387,12 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         clock.setTextColor(busy?RED:MUTED);
         if(!busy)clock.setText(mic() && !config.silent?"00:00":"MUTE");
         grid.audio=state==State.LIVE && mic() && !config.silent?camera:null;grid.invalidate();
-        if(state==State.HOLD)clock.setTextColor(AMBER);
+        if(state==State.HOLD)clock.setTextColor(ZINC);
         updateCounts();style();readouts();
     }
     private void updateCounts(){
         int current=count(project,index);
-        takeCount.setTextColor(current>0?AMBER:MUTED);
+        takeCount.setTextColor(current>0?ZINC:MUTED);
         takeCount.setText(current==1?"1 take":current+" takes");
         badges.removeAllViews();
         for(int i=0;i<script.scenes.size();i++){
@@ -400,10 +400,10 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
             TextView badge=button(String.format(Locale.US,"%02d  %s",i+1,n==0?"–":"✓"+n),()->{
                 if(state==State.IDLE||state==State.LIVE||state==State.HOLD){index=pos;showScene();}
             });
-            badge.setTextSize(12);pad(badge,10,0);
+            badge.setSingleLine(false);badge.setMaxLines(1);badge.setTextSize(12);pad(badge,10,0);
             badge.setContentDescription("Scene "+(i+1)+", "+n+(n==1?" take":" takes"));
-            surface(badge,i==index?AMBER:n>0?0xff403322:0x99343434,6);
-            badge.setTextColor(i==index?INK:n>0?AMBER:MUTED);
+            surface(badge,i==index?ZINC:n>0?0xff2b3340:0x991d222c,6);
+            badge.setTextColor(i==index?INK:n>0?ZINC:MUTED);
             add(badges,badge,FIT,33,0);gap(badges,5);
         }
         strip.post(()->{
@@ -415,13 +415,13 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         if(size!=null)format.setText((size.getHeight()==2160?"4K":size.getHeight()+"p")+" · "+config.fps+" · "+(config.hevc?"HEVC":"AVC"));
         lensButton.setText(lens!=null && lens.physical!=null?"Lens · fixed":"Lens");
         assistButton.setText(new String[]{"Assist","Zebra","False color","Peaking"}[assist]);
-        assistButton.setTextColor(assist==0?WHITE:AMBER);
+        assistButton.setTextColor(assist==0?WHITE:ZINC);
         String[] info={config.manual?""+config.iso:autoIso==0?"Auto":"A "+autoIso,config.manual?(config.angle>0?Math.round(config.angle)+"°":"1/"+config.shutter):autoSpeed==0?"Auto":"A 1/"+autoSpeed,
             config.manual?"—":config.locked?"Lock":String.format(Locale.US,"%+.1f",lens==null?0f:config.ev*lens.step),
             wbName(config.wb),config.focus<0?(lens!=null && lens.near==0 && lens.af!=null && lens.af.length==1?"Fixed":"Auto"):diopter(config.focus),grade.name};
         for(int i=0;i<6;i++){
             values[i].setText(info[i]);
-            values[i].setTextColor(info[i].matches("Auto|Clean|Fixed|—|[+]0.0|A .*")?WHITE:AMBER);
+            values[i].setTextColor(info[i].matches("Auto|Clean|Fixed|—|[+]0.0|A .*")?WHITE:ZINC);
         }
         if(stopsBar!=null && builtLens==lens){
             for(int i=0;i<stopsBar.getChildCount();i++){
@@ -429,14 +429,14 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 if(!(stop.getTag() instanceof Float ratio))continue;
                 boolean on=Math.abs(ratio-config.zoom)<.01;
                 if(on!=stop.isSelected()){
-                    stop.setSelected(on);surface(stop,on?AMBER:0,24);stop.setTextColor(on?INK:WHITE);
+                    stop.setSelected(on);surface(stop,on?ZINC:0,24);stop.setTextColor(on?INK:WHITE);
                 }
             }
             return;
         }
         builtLens=lens;
         zoomRow.removeAllViews();
-        LinearLayout choices=stopsBar=row();choices.setBackground(shape(0xc4141414,23));pad(choices,3,2);
+        LinearLayout choices=stopsBar=row();choices.setBackground(shape(0xc40f1115,23));pad(choices,3,2);
         if(lens!=null){
             ArrayList<Float> stops=new ArrayList<>(lens.stops);
             if(stops.size()>4)stops.removeIf(f->f==3f);
@@ -445,7 +445,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 TextView v=button(Lens.ratio(f),()->{config.zoom=f;apply();});
                 v.setTag(f);new Scrub(v,side->zoomDial(),display,this::lenses);
                 pad(v,0,0);v.setTextSize(12);boolean on=Math.abs(f-config.zoom)<.01;
-                v.setSelected(on);surface(v,on?AMBER:0,24);v.setTextColor(on?INK:WHITE);add(choices,v,42,38,0);
+                v.setSelected(on);surface(v,on?ZINC:0,24);v.setTextColor(on?INK:WHITE);add(choices,v,42,38,0);
             }
         }
         zoomRow.addView(choices);
@@ -1042,16 +1042,14 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         grade=look;if(camera!=null)camera.look(grade,intensity/100f);readouts();
     }
     private void looks(){
-        Sheet s=new Sheet("Color looks");
-        s.action(previewOnly?"Preview only   ·   Tap to bake into video":"Baked into video   ·   Tap for preview only",false,()->{
+        Sheet s=new Sheet("LUT   /   "+grade.name);
+        s.label("105 looks   ·   Hold to favorite   ·   Samples at 100%");
+        new LookBrowser(this,s.box,prefs,grade.name,i->{setGrade(Look.preset(i));s.close();});
+        s.slider("Strength",100,intensity,n->n+"%",n->{intensity=n;if(camera!=null)camera.look(null,n/100f);});
+        s.action(previewOnly?Glyph.EYE:Glyph.VIDEO,
+            previewOnly?"Preview only   ·   Tap to record look":"Record look   ·   Tap for preview only",false,()->{
             previewOnly=!previewOnly;prefs.edit().putBoolean("previewOnly",previewOnly).apply();monitor();s.close();looks();
         });
-        s.slider("Strength",100,intensity,n->n+"%",n->{intensity=n;if(camera!=null)camera.look(null,n/100f);});
-        String[] desc={"Original","Warm highlights","Cool shadows","Black and white","Soft contrast"};
-        for(int i=0;i<Look.NAMES.length;i++){
-            int pos=i;
-            s.action(Glyph.LUT,Look.NAMES[i]+"     ·     "+desc[i],grade.name.equals(Look.NAMES[i]),()->{setGrade(Look.preset(pos));s.close();});
-        }
         if(custom!=null)s.action("Custom",grade==custom,()->{setGrade(custom);s.close();});
         s.action(Glyph.IMPORT,"Import 3D .cube file",false,()->{if(idle()){s.close();pick(OPEN_LOOK);}});
         s.show();

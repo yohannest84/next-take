@@ -30,7 +30,7 @@ final class Monitor extends View {
             }
         }
         if(safe){
-            pen.setColor(0xb5ffc35c);
+            pen.setColor(0xb5a4b4ce);
             c.drawRect(.06f*w,.10f*h,.86f*w,.79f*h,pen);
         }
         pen.setStyle(Paint.Style.FILL);
@@ -59,7 +59,7 @@ final class Monitor extends View {
             float right=w-12*d,base=h-126*d;
             pen.setColor(0xb0000000);c.drawRoundRect(right-102*d,base-16*d,right,base+3*d,6*d,6*d,pen);
             for(int i=0;i<23;i++){
-                pen.setColor(i>=level*23?0x60ffffff:i>20?RED:i>16?0xffffd466:AMBER);
+                pen.setColor(i>=level*23?0x60ffffff:i>20?RED:i>16?0xffffd466:ZINC);
                 c.drawRect(right-(96-4*i)*d,base-11*d,right-(93-4*i)*d,base-2*d,pen);
             }
         }

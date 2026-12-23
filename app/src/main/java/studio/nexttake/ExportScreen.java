@@ -62,7 +62,7 @@ abstract class ExportScreen extends Widgets {
         Sheet s=new Sheet(label);
         s.label(clips.parts.size()+" timeline clips   ·   MP4   ·   9:16");
         if(missing>0){
-            TextView warn=text(missing+" unrecorded scenes will be left out. Record them first or export the selected clips below.",15,0xffffca87,true);
+            TextView warn=text(missing+" unrecorded scenes will be left out. Record them first or export the selected clips below.",15,0xffffa39f,true);
             s.box.addView(warn);
         }
         s.label("Your original takes stay on your phone. Keep this screen open until saving finishes.");

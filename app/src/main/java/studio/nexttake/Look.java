@@ -4,7 +4,8 @@ import java.io.*;
 import java.util.*;
 
 final class Look {
-    static final String[] NAMES = {"Clean", "Honey", "Fjord", "Silver", "Print"};
+    static final String[] NAMES=GradeBook.names();
+    private static final Look[] cache=new Look[NAMES.length];
     final String name;
     final int n;
     final byte[] data;
@@ -13,12 +14,19 @@ final class Look {
         if (n<2 || n>64) throw new IllegalArgumentException("Choose a 2–64 point 3D LUT.");
         this.name=name; this.n=n; data=new byte[3*n*n*n];
     }
-    private void put(int i, double value) {
+    void put(int i, double value) {
         if (!Double.isFinite(value)) throw new IllegalArgumentException("Invalid LUT value.");
         data[i]=(byte)Math.round(255*Math.max(0, Math.min(1, value)));
     }
-    static Look preset(int style) {
-        Look table=new Look(NAMES[style], 17);
+    static synchronized Look preset(int style) {
+        if(cache[style]==null)cache[style]=build(style);
+        return cache[style];
+    }
+    private static Look build(int style){
+        Look table=new Look(NAMES[style],17);
+        if(style>=GradeBook.ORIGINALS){
+            GradeBook.fill(style,table);return table;
+        }
         int i=0;
         for(int b=0;b<17;b++) for(int g=0;g<17;g++) for(int r=0;r<17;r++) {
             double x=r/16., y=g/16., z=b/16., l=.213*x+.715*y+.072*z;

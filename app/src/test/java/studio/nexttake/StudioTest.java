@@ -29,14 +29,34 @@ public class StudioTest {
     View click(View root,String label){
         View target=find(root,label);assertNotNull(label,target);assertTrue(label,target.isEnabled());target.performClick();return target;
     }
-    void render(View root,String file)throws Exception{
+    private Bitmap portrait()throws Exception{
+        try(InputStream input=getClass().getResourceAsStream("/presenter.png")){
+            return BitmapFactory.decodeStream(input);
+        }
+    }
+    private void sample(FrameLayout target)throws Exception{
+        ImageView image=new ImageView(target.getContext());
+        image.setImageBitmap(portrait());image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        target.addView(image,new FrameLayout.LayoutParams(-1,-1));
+    }
+    void render(View root,String file)throws Exception{render(root,file,null);}
+    void render(View root,String file,Dialog sheet)throws Exception{
         int w=1080,h=2250;
         for(int i=0;i<3;i++){
             root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
             root.layout(0,0,w,h);
         }
         Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-        root.draw(new Canvas(out));
+        root.getViewTreeObserver().dispatchOnPreDraw();
+        Canvas canvas=new Canvas(out);
+        root.draw(canvas);
+        if(sheet!=null){
+            View content=sheet.findViewById(android.R.id.content);
+            content.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.AT_MOST));
+            content.layout(0,0,w,content.getMeasuredHeight());
+            content.getViewTreeObserver().dispatchOnPreDraw();
+            canvas.drawColor(0x59000000);canvas.translate(0,h-content.getHeight());content.draw(canvas);
+        }
         new File("build/previews").mkdirs();
         try(FileOutputStream stream=new FileOutputStream("build/previews/"+file+".png")){
             out.compress(Bitmap.CompressFormat.PNG,100,stream);
@@ -50,6 +70,8 @@ public class StudioTest {
         try(var controller=Robolectric.buildActivity(Review.class).setup()){
             Review review=controller.get();
             View root=review.findViewById(android.R.id.content);
+            android.util.LruCache<String,Bitmap> images=ReflectionHelpers.getField(review,"images");
+            for(int n=0;n<2;n++)images.put(review.takes.pick(n).key,portrait());
             render(root,"review");
             click(root,"Edit");
             var scene=Shadows.shadowOf(review).getNextStartedActivity();
@@ -95,7 +117,10 @@ public class StudioTest {
             assertNotNull(timeline.cut);
             View root=editor.findViewById(android.R.id.content);
             byte[] wave=new byte[300];
-            new java.util.Random(11).nextBytes(wave);timeline.peaks.put(uri,wave);
+            java.util.Random random=new java.util.Random(11);
+            for(int i=0;i<wave.length;i++)wave[i]=(byte)(random.nextInt(240)*Math.pow(Math.sin(i*.075),2));
+            timeline.peaks.put(uri,wave);timeline.frames.put(uri,new Bitmap[]{portrait()});
+            sample(ReflectionHelpers.getField(editor,"screen"));
             ReflectionHelpers.callInstanceMethod(editor,"seek",ReflectionHelpers.ClassParameter.from(long.class,1200L));
             click(root,"Mark start");
             ReflectionHelpers.callInstanceMethod(editor,"seek",ReflectionHelpers.ClassParameter.from(long.class,2300L));
@@ -126,6 +151,47 @@ public class StudioTest {
             click(root,"Export");
             assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Export   1080p   ·   Full HD"));
             ShadowDialog.getLatestDialog().dismiss();
+        }
+    }
+    @Test public void colorLibrary()throws Exception{
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        var db=RuntimeEnvironment.getApplication().getSharedPreferences("studio",0);
+        Takes.save(db,"demo",0,Uri.parse("content://media/8"));
+        Takes.save(db,"demo",0,Uri.parse("content://media/9"));
+        try(var activity=Robolectric.buildActivity(Studio.class).setup()){
+            Studio studio=activity.get();
+            View root=studio.findViewById(android.R.id.content);
+            FrameLayout frame=ReflectionHelpers.getField(studio,"frame");
+            sample(frame);
+            ReflectionHelpers.setField(studio,"size",new android.util.Size(3840,2160));
+            ReflectionHelpers.setField(studio,"ready",true);
+            ((View)ReflectionHelpers.getField(studio,"notice")).setVisibility(View.GONE);
+            ReflectionHelpers.callInstanceMethod(studio,"refresh");
+            render(root,"camera");
+            String dial="LUT, swipe up or down to adjust, hold to reset";
+            click(root,dial);
+            Dialog sheet=ShadowDialog.getLatestDialog();
+            View menu=sheet.getWindow().getDecorView();
+            for(String category:GradeBook.GROUPS){
+                click(menu,category);
+                for(int i=0;i<Look.NAMES.length;i++)if(GradeBook.GROUPS[GradeBook.group(i)].equals(category))
+                    assertNotNull(Look.NAMES[i],find(menu,Look.NAMES[i]));
+            }
+            click(menu,"Portrait");
+            assertTrue(find(menu,"Soft Key").performLongClick());
+            render(root,"looks",sheet);
+            click(menu,"Favorites");
+            click(menu,"Soft Key");
+            assertEquals("Soft Key",((Look)ReflectionHelpers.getField(studio,"grade")).name);
+            click(root,dial);
+            menu=ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            click(menu,"Mono");click(menu,"Fog");
+            assertEquals("Fog",((Look)ReflectionHelpers.getField(studio,"grade")).name);
+            activity.recreate();
+            root=activity.get().findViewById(android.R.id.content);
+            click(root,dial);menu=ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            click(menu,"Favorites");assertTrue(find(menu,"Soft Key").performLongClick());
+            assertNull(find(menu,"Soft Key"));ShadowDialog.getLatestDialog().dismiss();
         }
     }
     @Test public void takeWorkflow() throws Exception{

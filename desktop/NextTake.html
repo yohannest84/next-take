@@ -5,19 +5,19 @@
 <title>Next Take · Script studio</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;--bg:#0b0e10;--panel:#151a1e;--line:#30373b;--muted:#aab5bd;--ink:#f6f8f8;--mint:#88f2d0}
+:root{color-scheme:dark;--bg:#0f1115;--panel:#1d222c;--line:#373f4e;--muted:#bfcade;--ink:#f7f9fd;--zinc:#a4b4ce}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Segoe UI',system-ui,sans-serif}
 main,header{max-width:1220px;margin:auto;padding:0 clamp(18px,5vw,70px)}
 header,nav,.bar,.pair,.brand,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{justify-content:space-between;padding-block:26px}
 .brand{font-size:22px;font-weight:660;letter-spacing:-.7px}
-.logo{color:var(--mint);width:32px}
-button{border:1px solid var(--line);background:#20272b;color:var(--ink);border-radius:10px;font:600 14px 'Segoe UI',sans-serif;padding:12px 17px;cursor:pointer}
-button:hover{border-color:var(--mint)}
+.logo{color:var(--zinc);width:32px}
+button{border:1px solid var(--line);background:#2b3340;color:var(--ink);border-radius:10px;font:600 14px 'Segoe UI',sans-serif;padding:12px 17px;cursor:pointer}
+button:hover{border-color:var(--zinc)}
 button:disabled{opacity:.42;cursor:default;border-color:transparent}
-button:focus-visible,textarea:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-.primary{background:var(--mint);color:#09251c;border-color:transparent}
-.primary:hover{background:#bcffeb}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--zinc);outline-offset:2px}
+.primary{background:var(--zinc);color:#081019;border-color:transparent}
+.primary:hover{background:#c6d5ed}
 hr{border:none;border-top:1px solid var(--line);margin:0}
 h1{font-size:clamp(28px,3vw,39px);letter-spacing:-1.3px;margin:0;line-height:1.2}
 p{margin:7px 0 0;color:var(--muted)}
@@ -27,20 +27,20 @@ section{border:1px solid var(--line);border-radius:18px;background:var(--panel);
 .bar,footer{justify-content:space-between;padding:16px 21px;min-height:60px}
 small,#stats,#status{font-size:13px;color:var(--muted)}
 b{font-weight:600}
-textarea{display:block;width:100%;background:#101417;color:var(--ink);font:17px/1.6 'Segoe UI',sans-serif;padding:22px;border:0;border-block:1px solid var(--line);resize:vertical;height:clamp(340px,53vh,620px);caret-color:var(--mint)}
+textarea{display:block;width:100%;background:#151921;color:var(--ink);font:17px/1.6 'Segoe UI',sans-serif;padding:22px;border:0;border-block:1px solid var(--line);resize:vertical;height:clamp(340px,53vh,620px);caret-color:var(--zinc)}
 textarea:focus-visible{outline-offset:-2px}
 #label{font-size:17px;font-weight:600;overflow-wrap:anywhere}
-#number{color:var(--mint);font:600 13px ui-monospace,Consolas,monospace;letter-spacing:1px}
+#number{color:var(--zinc);font:600 13px ui-monospace,Consolas,monospace;letter-spacing:1px}
 #cue{background:#080c0f;min-height:206px;padding:24px;margin:0 16px;border-radius:14px;font-size:25px;line-height:1.35;font-weight:550;letter-spacing:-.35px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow-y:auto}
 #steps{display:flex;gap:4px;margin:14px 18px 0}
 #steps span{flex:1;background:var(--line);height:4px;border-radius:4px}
-#steps .active{background:var(--mint)}
-#steps span.done{background:#429c84}
-#status{color:var(--mint)}
+#steps .active{background:var(--zinc)}
+#steps span.done{background:#7489aa}
+#status{color:var(--zinc)}
 #status.error{color:#ffa49c}
 details{margin:22px 0 36px;color:var(--muted);max-width:820px}
 summary{cursor:pointer;color:var(--ink);font-weight:600}
-code{color:var(--mint)}
+code{color:var(--zinc)}
 .hint{margin:20px 5px;font-size:14px}
 .hint b{color:var(--ink)}
 @media(max-width:780px){.grid{grid-template-columns:1fr}.head{margin-top:24px}header{gap:20px}button{padding:11px 13px}textarea{height:350px}}

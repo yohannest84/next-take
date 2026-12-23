@@ -101,9 +101,9 @@ public final class Review extends ExportScreen {
         LinearLayout outer=column();pad(outer,14,5);
         LinearLayout box=column();box.setPadding(dp(13),dp(10),dp(13),dp(3));box.setBackground(shape(PANEL,12));
         LinearLayout top=row();
-        TextView n=text(String.format(Locale.US,"%02d   ",i+1),15,AMBER,true);top.addView(n);
+        TextView n=text(String.format(Locale.US,"%02d   ",i+1),15,ZINC,true);top.addView(n);
         TextView name=text(sc.label,17,WHITE,true);single(name);add(top,name,0,28,1);
-        TextView state=text(skip?"Skipped":clip==null?"Not recorded":"Take "+clip.number,12,skip||clip==null?MUTED:AMBER,true);
+        TextView state=text(skip?"Skipped":clip==null?"Not recorded":"Take "+clip.number,12,skip||clip==null?MUTED:ZINC,true);
         if(clip!=null){
             state.setCompoundDrawablePadding(dp(4));
             state.setCompoundDrawables((skip?Glyph.SKIP:Glyph.CHECK).drawable(state,dp(15)),null,null,null);
@@ -138,7 +138,7 @@ public final class Review extends ExportScreen {
         if(clip!=null){
             TextView edit=button(prefs.contains(Cut.takeKey(clip.uri))?"Edited":"Edit",
                 ()->edit(clip.uri,"Scene "+(i+1)+"  ·  Take "+clip.number,false));
-            stacked(edit,Glyph.TRIM,19);edit.setTextColor(AMBER);add(actions,edit,0,54,1);gap(actions,6);
+            stacked(edit,Glyph.TRIM,19);edit.setTextColor(ZINC);add(actions,edit,0,54,1);gap(actions,6);
             int total=takes.all(i).size();
             TextView choose=button(total==1?"1 take":total+" takes",()->choose(i));
             stacked(choose,Glyph.TAKES,19);choose.setTextColor(WHITE);add(actions,choose,0,54,1);gap(actions,6);
