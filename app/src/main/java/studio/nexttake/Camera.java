@@ -21,6 +21,7 @@ class Camera {
         void paused(boolean pause);
         void finished(Uri uri, String error);
         void warning(String reason);
+        default void meter(int iso,int shutter){}
     }
     private final Handler io, ui=new Handler(Looper.getMainLooper());
     private final Context app;
@@ -40,6 +41,22 @@ class Camera {
     private boolean hasSound;
     private long lastMeter;
     volatile float audioPeak;
+    volatile float measuredFocus=-1;
+    private MeteringRectangle[] point;
+    private int pointToken;
+    private long lastReading;
+    private final CameraCaptureSession.CaptureCallback readings=new CameraCaptureSession.CaptureCallback(){
+        public void onCaptureCompleted(CameraCaptureSession s,CaptureRequest request,TotalCaptureResult result){
+            long now=SystemClock.uptimeMillis();
+            if(closed || now-lastReading<450)return;
+            lastReading=now;
+            Integer iso=result.get(CaptureResult.SENSOR_SENSITIVITY);
+            Long time=result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+            Float distance=result.get(CaptureResult.LENS_FOCUS_DISTANCE);
+            if(distance!=null)measuredFocus=distance;
+            if(iso!=null && time!=null && time>0)ui.post(()->events.meter(iso,Math.round(1_000_000_000f/time)));
+        }
+    };
 
     Camera(Context context, Handler io, Lens lens, Size size, Events events) {
         app=context.getApplicationContext();
@@ -85,7 +102,38 @@ class Camera {
         b.addTarget(gl.input); lens.apply(b,settings);
         if(recorder!=null && lens.wbLock && settings.lockWbOnRecord && settings.wb==CaptureRequest.CONTROL_AWB_MODE_AUTO)
             b.set(CaptureRequest.CONTROL_AWB_LOCK,true);
-        session.setRepeatingRequest(b.build(),null,io);
+        if(point!=null && settings.focus<0){
+            b.set(CaptureRequest.CONTROL_AF_REGIONS,point);
+            if(lens.info.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE)>0 && !settings.manual)
+                b.set(CaptureRequest.CONTROL_AE_REGIONS,point);
+        }
+        session.setRepeatingRequest(b.build(),readings,io);
+    }
+    void spot(float x,float y){
+        io.post(()->{
+            if(closed || session==null)return;
+            android.graphics.Rect rect=lens.info.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            if(rect==null)return;
+            // Undo preview reflection and the portrait transform, then account for the 16:9 sensor crop.
+            float u=lens.front?1-x:x;
+            float sx=lens.rotation==270?1-y:y, sy=lens.rotation==270?u:1-u;
+            float w=Math.min(rect.width(),rect.height()*16f/9),h=w*9/16;
+            if(Build.VERSION.SDK_INT<30 || lens.info.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)==null){
+                w/=settings.zoom;h/=settings.zoom;
+            }
+            int radius=Math.max(5,(int)(h*.07f));
+            int cx=(int)(rect.centerX()+(sx-.5f)*w),cy=(int)(rect.centerY()+(sy-.5f)*h);
+            cx=Math.min(rect.right-radius,Math.max(rect.left+radius,cx));
+            cy=Math.min(rect.bottom-radius,Math.max(rect.top+radius,cy));
+            point=new MeteringRectangle[]{new MeteringRectangle(cx-radius,cy-radius,2*radius,2*radius,1000)};
+            int token=++pointToken;
+            try{repeat();}catch(Exception e){point=null;Log.w("NextTake","Focus region",e);}
+            io.postDelayed(()->{
+                if(closed || pointToken!=token)return;
+                point=null;
+                try{repeat();}catch(Exception e){Log.w("NextTake","Reset region",e);}
+            },3500);
+        });
     }
     void apply(Lens.Settings value) {
         io.post(()->{

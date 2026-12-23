@@ -169,6 +169,12 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 if(valid()){disconnect();fail(s);}
             }
             public void warning(String s){if(valid())toast(s);}
+            public void meter(int iso,int shutter){
+                if(valid() && !config.manual){
+                    values[0].setText("A "+iso);
+                    values[1].setText("A 1/"+shutter);
+                }
+            }
             public void started(){
                 if(!valid())return;
                 state=State.LIVE;start=SystemClock.elapsedRealtime();elapsed=0;tick.run();refresh();
@@ -234,6 +240,24 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         grid=new Monitor(preview);grid.thirds=gridOn;
         grid.histogram=prefs.getBoolean("histogram",false);grid.safe=prefs.getBoolean("safe",false);
         frame.addView(grid);
+        View target=new View(this);
+        GradientDrawable circle=shape(0,30);circle.setStroke(dp(2),MINT);
+        target.setBackground(circle);target.setVisibility(View.GONE);
+        frame.addView(target,new FrameLayout.LayoutParams(dp(50),dp(50)));
+        grid.setContentDescription("Tap subject to focus");
+        grid.setOnTouchListener((v,e)->{
+            if(e.getActionMasked()!=MotionEvent.ACTION_UP)return true;
+            v.performClick();
+            if(!ready)return true;
+            Integer regions=lens.info.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF);
+            if(regions==null||regions<1){flash("Focus regions unavailable");return true;}
+            if(config.focus>=0){flash("Choose autofocus first");return true;}
+            camera.spot(e.getX()/v.getWidth(),e.getY()/v.getHeight());
+            target.setX(e.getX()-dp(25));target.setY(e.getY()-dp(25));target.setVisibility(View.VISIBLE);
+            target.animate().cancel();target.setAlpha(1);
+            target.animate().alpha(0).setStartDelay(1100).setDuration(350).start();
+            return true;
+        });
         stage.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
             int w=Math.min(r-l,(b-t)*9/16),h=w*16/9;
             if(w>0 && (frame.getLayoutParams().width!=w || frame.getLayoutParams().height!=h)){
@@ -794,9 +818,41 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 s.slider("Focus",200,(int)(Math.max(0,config.focus)/lens.near*200),
                     n->diopter(n*lens.near/200),n->{config.focus=n*lens.near/200;apply();});
                 s.action("Infinity",config.focus==0,()->{config.focus=0;apply();s.close();});
+                s.label("Focus presets   ·   Set a distance, then save A or B");
+                for(String mark:new String[]{"A","B"}){
+                    String key="focus."+lens.id+"."+mark;
+                    float distance=prefs.getFloat(key,-1);
+                    LinearLayout presets=row();
+                    TextView go=button(distance<0?"Empty "+mark:"Pull to "+mark+"   "+diopter(distance),()->{
+                        s.close();pull(distance);
+                    });
+                    enabled(go,distance>=0);add(presets,go,0,46,1);gap(presets,8);
+                    add(presets,button("Save "+mark,()->{
+                        float here=config.focus>=0?config.focus:camera==null?-1:camera.measuredFocus;
+                        if(here<0){toast("Set a manual distance first.");return;}
+                        prefs.edit().putFloat(key,Math.min(here,lens.near)).apply();
+                        s.close();control(4);
+                    }),96,46,0);
+                    s.box.addView(presets);gap(s.box,6);
+                }
             } else s.label("Manual focus unavailable on this camera.");
         }
         s.show();
+    }
+    private android.animation.ValueAnimator focusMove;
+    private void pull(float destination){
+        if(camera==null || !ready)return;
+        if(focusMove!=null)focusMove.cancel();
+        float here=config.focus<0?Math.max(0,camera.measuredFocus):config.focus;
+        focusMove=android.animation.ValueAnimator.ofFloat(here,destination);
+        focusMove.setDuration(800);
+        Camera source=camera;
+        focusMove.addUpdateListener(a->{
+            if(source!=camera){a.cancel();return;}
+            config.focus=(float)a.getAnimatedValue();
+            camera.apply(config.copy());values[4].setText(diopter(config.focus));
+        });
+        focusMove.start();
     }
     private void manual(){
         config.iso=lens.iso.clamp(config.iso);config.manual=true;config.locked=false;apply();
