@@ -16,26 +16,16 @@ import java.util.*;
 import java.util.concurrent.*;
 
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
-public final class Review extends Widgets {
+public final class Review extends ExportScreen {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final android.util.LruCache<String,Bitmap> images=new android.util.LruCache<>(20);
-    SharedPreferences prefs;
-    String project;
-    Script script;
     Takes takes;
-    private TextView summary,preview,export,history;
-    private MovieExport job;
+    private TextView summary,preview,export,history,editAll;
     private ListView list;
-    private ExoPlayer player;
-    private Dialog playback;
     private LinearLayout footer;
 
     protected void onCreate(Bundle saved){
         super.onCreate(saved);
-        prefs=getSharedPreferences("studio",MODE_PRIVATE);
-        project=getIntent().getStringExtra("project");
-        if(project==null)project=prefs.getString("active","demo");
-        script=new Script(prefs.getString("script."+project,Script.SAMPLE));
         takes=new Takes(prefs,project,script.scenes.size());
         LinearLayout root=column();root.setBackgroundColor(INK);setContentView(root);
         if(Build.VERSION.SDK_INT>=30){
@@ -63,22 +53,38 @@ public final class Review extends Widgets {
         });
         add(root,list,FULL,0,1);
         footer=column();pad(footer,16,12);footer.setBackgroundColor(PANEL);
-        preview=button("▶   Preview all",()->play(takes.cut(),"Preview selected takes"));
+        preview=button("▶   Preview all",()->preview(null,"Full video"));
         LinearLayout tools=row();
         add(tools,preview,0,46,1);gap(tools,8);
         history=button("Exports",this::exports);add(tools,history,0,46,1);
         footer.addView(tools);gap(footer,9);
-        export=primary("Export full video",this::exportOptions);
-        add(footer,export,FULL,52,0);
+        LinearLayout finish=row();
+        editAll=button("Edit full video",()->edit(null,"Full video",false));
+        editAll.setTextColor(MINT);add(finish,editAll,0,52,1);gap(finish,8);
+        export=primary("Export full video",()->exportOptions(Cut.movie(prefs,project,takes.cut()),takes.missing(),"Export full video"));
+        add(finish,export,0,52,1.15f);footer.addView(finish);
         root.addView(footer);
         update();
         int pos=getIntent().getIntExtra("scene",0);
         if(pos>1)list.setSelection(pos-1);
     }
+    protected void onResume(){super.onResume();update();}
+    void exportFinished(){update();}
+    private void edit(Uri source,String label,boolean autoplay){
+        startActivity(new Intent(this,Editor.class).setData(source).putExtra("project",project)
+            .putExtra("label",label).putExtra("autoplay",autoplay));
+    }
+    private void preview(Uri source,String label){
+        List<Uri> uris=source==null?takes.cut():Collections.singletonList(source);
+        if((source==null && prefs.contains(Cut.movieKey(project,Cut.scenes(prefs,uris)))) ||
+            uris.stream().anyMatch(u->prefs.contains(Cut.takeKey(u))))edit(source,label,true);
+        else play(uris,label);
+    }
     private void update(){
         int n=takes.cut().size(),missing=takes.missing(),skipped=script.scenes.size()-n-missing;
         summary.setText(n+" selected    ·    "+missing+" unrecorded"+(skipped>0?"    ·    "+skipped+" skipped":""));
-        enabled(preview,n>0);
+        enabled(preview,n>0);enabled(editAll,n>0);
+        editAll.setText(prefs.contains(Cut.movieKey(project,Cut.scenes(prefs,takes.cut())))?"Resume edit":"Edit full video");
         enabled(export,n>0);
         enabled(history,!savedKeys().isEmpty());
         ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
@@ -103,7 +109,7 @@ public final class Review extends Widgets {
             TextView play=text("▶",20,WHITE,true);play.setGravity(CENTER);play.setBackgroundColor(0x42000000);
             thumb.addView(play,new FrameLayout.LayoutParams(FULL,FULL));
             thumb.setContentDescription("Play scene "+(i+1));
-            thumb.setOnClickListener(v->play(Collections.singletonList(clip.uri),sc.label+"   ·   Take "+clip.number));
+            thumb.setOnClickListener(v->preview(clip.uri,sc.label+"   ·   Take "+clip.number));
         } else {
             TextView empty=text("＋",25,MUTED,false);empty.setGravity(CENTER);thumb.addView(empty);
             thumb.setOnClickListener(v->retake(i));
@@ -116,6 +122,9 @@ public final class Review extends Widgets {
         add(body,words,0,FIT,1);box.addView(body);gap(box,12);
         LinearLayout actions=row();
         if(clip!=null){
+            TextView edit=button(prefs.contains(Cut.takeKey(clip.uri))?"Edited":"Edit",
+                ()->edit(clip.uri,"Scene "+(i+1)+"  ·  Take "+clip.number,false));
+            edit.setTextColor(MINT);add(actions,edit,0,45,1);gap(actions,6);
             int total=takes.all(i).size();
             TextView choose=button(total==1?"1 take":total+" takes",()->choose(i));
             choose.setTextColor(MINT);add(actions,choose,0,45,1);gap(actions,6);
@@ -157,7 +166,7 @@ public final class Review extends Widgets {
             boolean active=c==takes.pick(i) && !takes.skipped(i);
             Runnable use=()->{takes.select(c);s.close();update();};
             add(line,active?primary("✓  Take "+c.number,use):button("Use take "+c.number,use),0,48,1);
-            gap(line,6);add(line,button("Play",()->play(Collections.singletonList(c.uri),"Take "+c.number)),60,48,0);
+            gap(line,6);add(line,button("Play",()->preview(c.uri,"Take "+c.number)),60,48,0);
             gap(line,6);add(line,button("Share",()->share(c.uri)),65,48,0);
             gap(line,6);TextView del=button("Delete",()->confirmDelete(c,s));del.setTextColor(0xffff8d88);pad(del,3,0);
             add(line,del,60,48,0);s.box.addView(line);gap(s.box,8);
@@ -175,36 +184,11 @@ public final class Review extends Widgets {
                             if(fd!=null){toast("Could not delete this video.");return;}
                         }catch(java.io.FileNotFoundException gone){ /* Already removed from Gallery. */ }
                     }
-                    takes.forget(clip);images.remove(clip.key);
+                    takes.forget(clip);prefs.edit().remove(Cut.takeKey(clip.uri)).apply();images.remove(clip.key);
                     if(sheet!=null)sheet.close();
                     update();toast("Take removed");
                 }catch(Exception e){toast("Couldn’t delete this video. Check the file in Gallery.");}
             }).show();
-    }
-    void share(Uri uri){
-        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("video/mp4")
-            .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share video"));
-    }
-    void play(List<Uri> clips,String label){
-        if(clips.isEmpty())return;
-        playback=new Dialog(this,android.R.style.Theme_Material_NoActionBar_Fullscreen);
-        LinearLayout box=column();box.setBackgroundColor(Color.BLACK);pad(box,8,28);
-        LinearLayout bar=row();TextView h=text(label,16,WHITE,true);single(h);add(bar,h,0,48,1);
-        add(bar,button("Done",playback::dismiss),78,46,0);box.addView(bar);
-        PlayerView view=new PlayerView(this);add(box,view,FULL,0,1);
-        player=new ExoPlayer.Builder(this).build();
-        player.setAudioAttributes(AudioAttributes.DEFAULT,true);
-        view.setPlayer(player);
-        for(Uri uri:clips)player.addMediaItem(MediaItem.fromUri(uri));
-        player.addListener(new Player.Listener(){
-            public void onPlayerError(PlaybackException error){toast("Can’t play this take. It may have been moved or deleted.");playback.dismiss();}
-            public void onMediaItemTransition(MediaItem item,int reason){
-                if(player!=null && clips.size()>1)h.setText("Clip "+(player.getCurrentMediaItemIndex()+1)+" of "+clips.size());
-            }
-        });
-        playback.setContentView(box);
-        playback.setOnDismissListener(d->{view.setPlayer(null);releasePlayer();});
-        playback.show();player.prepare();player.play();
     }
     private List<String> savedKeys(){
         ArrayList<String> keys=new ArrayList<>();
@@ -219,59 +203,11 @@ public final class Review extends Widgets {
             String stamp=key.substring(key.lastIndexOf('.')+1);
             LinearLayout line=row();
             add(line,button("▶  "+stamp,()->play(Collections.singletonList(uri),script.title)),0,48,1);
-            gap(line,6);add(line,button("Share",()->share(uri)),80,48,0);
+            gap(line,6);add(line,button("Edit",()->{s.close();edit(uri,"Exported video",false);}),65,48,0);
+            gap(line,6);add(line,button("Share",()->share(uri)),72,48,0);
             s.box.addView(line);gap(s.box,7);
         }
         s.show();
     }
-    private void exportOptions(){
-        if(job!=null)return;
-        List<Uri> clips=takes.cut();
-        Sheet s=new Sheet("Export full video");
-        s.label(clips.size()+" selected clips in script order   ·   MP4   ·   9:16");
-        if(takes.missing()>0){
-            TextView warn=text(takes.missing()+" unrecorded scenes will be left out. Record them first or export the selected clips below.",15,0xffffca87,true);
-            s.box.addView(warn);
-        }
-        s.label("Your original takes stay on your phone. Keep this screen open until saving finishes.");
-        for(int width:new int[]{1080,720,2160}){
-            String title=width==1080?"1080p   ·   Full HD":width==720?"720p   ·   Smaller file":"4K   ·   Ultra HD";
-            s.action("Export   "+title,width==1080,()->{s.close();render(clips,width);});
-        }
-        s.show();
-    }
-    private void render(List<Uri> clips,int width){
-        String stamp=new java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss",Locale.US).format(new Date());
-        TextView state=text("Preparing "+clips.size()+" clips…",16,WHITE,true);
-        LinearLayout box=column();pad(box,24,15);box.addView(state);gap(box,12);
-        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        bar.setIndeterminate(true);add(box,bar,FULL,16,0);
-        AlertDialog progress=new AlertDialog.Builder(this).setTitle("Exporting video").setView(box)
-            .setCancelable(false).setNegativeButton("Cancel",null).show();
-        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{if(job!=null)job.cancel();});
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        job=new MovieExport(this,new MovieExport.Listener(){
-            public void progress(int n){
-                bar.setIndeterminate(false);bar.setProgress(n);state.setText(n==99?"Saving to Gallery…":n+"% complete");
-            }
-            public void complete(Uri video,String error){
-                job=null;
-                if(video!=null)prefs.edit().putString("movie."+project+"."+stamp,video.toString()).apply();
-                if(isDestroyed()||isFinishing())return;
-                progress.dismiss();getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                update();
-                if(video!=null)new AlertDialog.Builder(Review.this).setTitle("Video saved")
-                    .setMessage("Your full video is in Movies/NextTake/Exports.")
-                    .setPositiveButton("Play",(d,w)->play(Collections.singletonList(video),script.title))
-                    .setNeutralButton("Share",(d,w)->share(video)).setNegativeButton("Done",null).show();
-                else if(error!=null)new AlertDialog.Builder(Review.this).setTitle("Export failed").setMessage(error)
-                    .setPositiveButton("OK",null).show();
-                else toast("Export cancelled");
-            }
-        });
-        job.start(clips,width,script.slug()+"_Full_"+stamp);
-    }
-    private void releasePlayer(){if(player!=null){player.release();player=null;}}
-    protected void onPause(){if(player!=null)player.pause();super.onPause();}
-    protected void onDestroy(){releasePlayer();worker.shutdownNow();super.onDestroy();if(job!=null)job.cancel();}
+    protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
 }

@@ -1,0 +1,123 @@
+package studio.nexttake;
+
+import android.content.Context;
+import android.graphics.*;
+import android.net.Uri;
+import android.view.*;
+import java.util.*;
+import java.util.function.LongConsumer;
+import static studio.nexttake.Widgets.*;
+
+/** Coordinates are in edited time. Thumbnails and peaks are looked up in source time. */
+final class Timeline extends View {
+    final Map<Uri,byte[]> peaks=new HashMap<>();
+    final Map<Uri,Bitmap[]> frames=new HashMap<>();
+    private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private final float d;
+    private final LongConsumer scrub;
+    private final ScaleGestureDetector scale;
+    private float pixels,down;
+    private long start;
+    private boolean pinch,drag;
+    Cut cut;
+    long position,mark=-1;
+
+    Timeline(Context c,LongConsumer scrub){
+        super(c);this.scrub=scrub;d=getResources().getDisplayMetrics().density;pixels=.09f*d;
+        setBackgroundColor(INK);setContentDescription("Timeline. Drag to seek or pinch to zoom.");
+        scale=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            public boolean onScale(ScaleGestureDetector detector){
+                zoom(detector.getScaleFactor());return true;
+            }
+        });
+    }
+    void zoom(float factor){pixels=Math.max(.012f*d,Math.min(.85f*d,pixels*factor));invalidate();}
+    private float x(long t){return getWidth()*.5f+(t-position)*pixels;}
+    private long time(float x){return position+Math.round((x-getWidth()*.5f)/pixels);}
+    private void label(Canvas c,String text,float x,float y,int color){
+        ink.setTextSize(10*d);ink.setColor(color);c.drawText(text,x,y*d,ink);
+    }
+    private void wave(Canvas c,byte[] data,float l,float r,float mid,float height,int color,long offset,float rate,long loop){
+        if(data==null||data.length==0)return;
+        ink.setColor(color);ink.setStrokeWidth(d*1.45f);
+        float step=2.2f*d;
+        for(float f=Math.max(0,l);f<Math.min(getWidth(),r);f+=step){
+            long sample=(long)((time(f)-offset)*rate);
+            if(loop>0)sample%=loop;
+            int lo=(int)Math.max(0,sample/20),hi=Math.min(data.length,lo+Math.max(1,(int)(step*rate/pixels/20)));
+            int peak=0;
+            for(int i=lo;i<hi;i++)peak=Math.max(peak,data[i]&255);
+            float h=d*(.5f+height*(float)Math.sqrt(peak/255f));
+            c.drawLine(f,(mid*d)-h,f,(mid*d)+h,ink);
+        }
+    }
+    protected void onDraw(Canvas c){
+        if(cut==null)return;
+        long total=cut.duration();
+        int interval=pixels>.48*d?100:pixels>.18*d?250:pixels>.08*d?500:pixels>.04*d?1000:pixels>.02*d?2000:5000;
+        for(long t=Math.max(0,time(0)/interval*interval);t<=Math.min(total,time(getWidth()));t+=interval){
+            float x=x(t);
+            ink.setColor(0xff505962);ink.setStrokeWidth(d);c.drawLine(x,16*d,x,21*d,ink);
+            if(t%(interval*2L)==0)label(c,t%1000==0?t/1000+"s":String.format(Locale.US,"%.1fs",t/1000f),x+2*d,12,MUTED);
+        }
+        int selected=cut.at(position);
+        long t=0;
+        for(int i=0;i<cut.parts.size();i++){
+            Cut.Part p=cut.parts.get(i);
+            long end=t+p.length();
+            float l=x(t),r=x(end);
+            if(l>getWidth())break;
+            if(r>0){
+                c.save();c.clipRect(l,24*d,r,109*d);
+                ink.setColor(i==selected?0xff173a37:DIM);c.drawRoundRect(l,24*d,r,109*d,5*d,5*d,ink);
+                Bitmap[] thumbs=frames.get(p.uri);
+                if(thumbs!=null){
+                    float step=30*d;
+                    for(float f=l+Math.max(0,(int)(-l/step))*step;f<Math.min(r,getWidth());f+=step){
+                        int idx=(int)(p.source(time(f)-t)*thumbs.length/p.duration);
+                        Bitmap img=thumbs[Math.min(thumbs.length-1,idx)];
+                        if(img!=null)c.drawBitmap(img,null,new RectF(f,24*d,f+step,77*d),ink);
+                    }
+                }
+                ink.setColor(0x99000000);c.drawRoundRect(l+3*d,27*d,l+31*d,43*d,3*d,3*d,ink);
+                label(c,""+(i+1),l+8*d,39,WHITE);
+                if(!p.caption.isEmpty())label(c,"Aa",l+5*d,70,WHITE);
+                byte[] data=peaks.get(p.uri);
+                if(p.volume==0||data==null||data.length==0)
+                    label(c,p.volume==0?"Muted":data==null?"Reading…":"No audio",l+6*d,97,MUTED);
+                else wave(c,data,l,r,93,13,i==selected?MINT:0xff80a1af,t-Math.round(p.in*100.0/p.speed),p.speed/100f,0);
+                ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2*d);ink.setColor(i==selected?MINT:INK);
+                c.drawRoundRect(l+d,25*d,r-d,108*d,4*d,4*d,ink);ink.setStyle(Paint.Style.FILL);c.restore();
+            }
+            t=end;
+        }
+        if(cut.music!=null){
+            ink.setColor(0xff342758);c.drawRect(x(0),114*d,x(total),139*d,ink);
+            wave(c,peaks.get(cut.music),x(0),x(total),126,10,0xffccb0ff,0,1,cut.musicDuration);
+        }
+        if(mark>=0){
+            float a=x(mark),b=x(position);
+            ink.setColor(0x69ff524c);c.drawRect(Math.min(a,b),23*d,Math.max(a,b),110*d,ink);
+            ink.setColor(RED);ink.setStrokeWidth(2*d);c.drawLine(a,17*d,a,111*d,ink);
+        }
+        float center=getWidth()*.5f;
+        ink.setColor(WHITE);ink.setStrokeWidth(d*1.7f);c.drawLine(center,7*d,center,getHeight()-2*d,ink);
+        c.drawRoundRect(center-4*d,2*d,center+4*d,12*d,2*d,2*d,ink);
+    }
+    public boolean onTouchEvent(MotionEvent e){
+        if(cut==null)return false;
+        scale.onTouchEvent(e);
+        switch(e.getActionMasked()){
+            case MotionEvent.ACTION_DOWN -> {down=e.getX();start=position;pinch=false;drag=false;scrub.accept(position);}
+            case MotionEvent.ACTION_POINTER_DOWN -> pinch=true;
+            case MotionEvent.ACTION_MOVE -> {
+                if(!pinch && (drag||Math.abs(down-e.getX())>d*3)){
+                    drag=true;scrub.accept(start+Math.round((down-e.getX())/pixels));
+                }
+            }
+            case MotionEvent.ACTION_UP -> {if(!pinch&&!drag){scrub.accept(time(e.getX()));performClick();}}
+        }
+        return true;
+    }
+    public boolean performClick(){super.performClick();return true;}
+}

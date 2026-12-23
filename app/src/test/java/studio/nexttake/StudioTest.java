@@ -51,6 +51,14 @@ public class StudioTest {
             Review review=controller.get();
             View root=review.findViewById(android.R.id.content);
             render(root,"review");
+            click(root,"Edit");
+            var scene=Shadows.shadowOf(review).getNextStartedActivity();
+            assertEquals(Editor.class.getName(),scene.getComponent().getClassName());
+            assertEquals(review.takes.pick(0).uri,scene.getData());
+            click(root,"Edit full video");
+            var movie=Shadows.shadowOf(review).getNextStartedActivity();
+            assertEquals(Editor.class.getName(),movie.getComponent().getClassName());
+            assertNull(movie.getData());
             click(root,"2 takes");
             click(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Use take 1");
             assertEquals(1,review.takes.pick(0).number);
@@ -64,6 +72,44 @@ public class StudioTest {
             ShadowDialog.getLatestDialog().dismiss();
             click(root,"Retake");
             assertEquals(0,Shadows.shadowOf(review).getResultIntent().getIntExtra("scene",-1));
+        }
+    }
+    @Test public void timelineWorkflow() throws Exception{
+        var context=RuntimeEnvironment.getApplication();
+        var prefs=context.getSharedPreferences("studio",0);
+        Uri uri=Uri.parse("content://media/test-edit");
+        var data=org.robolectric.shadows.util.DataSource.toDataSource(context,uri);
+        org.robolectric.shadows.ShadowMediaMetadataRetriever.addMetadata(data,android.media.MediaMetadataRetriever.METADATA_KEY_DURATION,"6000");
+        org.robolectric.shadows.ShadowMediaMetadataRetriever.addMetadata(data,android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO,"yes");
+        var intent=new android.content.Intent(context,Editor.class).setData(uri).putExtra("label","Scene 2  ·  Take 4");
+        try(var activity=Robolectric.buildActivity(Editor.class,intent).create()){
+            Editor editor=activity.get();
+            // Exercise the visible UI without starting a hardware preview in Robolectric.
+            ReflectionHelpers.setField(editor,"rendering",true);
+            activity.start().resume().visible();
+            var files=(java.util.concurrent.ExecutorService)ReflectionHelpers.getField(editor,"files");
+            files.submit(()->{}).get(5,java.util.concurrent.TimeUnit.SECONDS);
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            Timeline timeline=ReflectionHelpers.getField(editor,"timeline");
+            assertNotNull(timeline.cut);
+            View root=editor.findViewById(android.R.id.content);
+            byte[] wave=new byte[300];
+            new java.util.Random(11).nextBytes(wave);timeline.peaks.put(uri,wave);
+            ReflectionHelpers.callInstanceMethod(editor,"seek",ReflectionHelpers.ClassParameter.from(long.class,1200L));
+            click(root,"Mark start");
+            ReflectionHelpers.callInstanceMethod(editor,"seek",ReflectionHelpers.ClassParameter.from(long.class,2300L));
+            click(root,"Cut range");
+            assertEquals(4900,timeline.cut.duration());
+            assertEquals(2,timeline.cut.parts.size());
+            render(root,"editor");
+            click(root,"Undo");assertEquals(6000,timeline.cut.duration());
+            assertFalse(prefs.contains(Cut.takeKey(uri)));
+            click(root,"Redo");assertEquals(4900,timeline.cut.duration());
+            click(root,"Delete");assertEquals(1200,timeline.cut.duration());
+            assertEquals(1200,Cut.parse(prefs.getString(Cut.takeKey(uri),"")).duration());
+            click(root,"Export");
+            assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Export   1080p   ·   Full HD"));
+            ShadowDialog.getLatestDialog().dismiss();
         }
     }
     @Test public void takeWorkflow() throws Exception{
@@ -88,6 +134,11 @@ public class StudioTest {
             click(root,"Record");click(root,"Stop");
             assertTrue(names.get(0).contains("_S01_T01_"));
             assertTrue(names.get(1).contains("_S01_T02_"));
+            assertNotNull(find(root,"2 takes"));
+            assertNotNull(find(root,"Scene 1, 2 takes"));
+            click(root,"Scene 2, 0 takes");
+            assertNotNull(find(root,"The trick"));
+            click(root,"Scene 1, 2 takes");
             click(root,"Next  ›");click(root,"Record");click(root,"Pause");
             click(root,"Next  ›");click(root,"Resume");click(root,"Stop");
             assertTrue(names.get(2).contains("_S02_T01_"));
