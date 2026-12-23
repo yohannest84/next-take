@@ -6,7 +6,6 @@ import android.os.*;
 import android.provider.MediaStore;
 import android.util.Log;
 import androidx.media3.common.*;
-import androidx.media3.effect.Presentation;
 import androidx.media3.transformer.*;
 import java.io.*;
 import java.util.*;
@@ -38,16 +37,12 @@ final class MovieExport {
     MovieExport(Context context,Listener callback){
         this.context=context.getApplicationContext();this.callback=callback;
     }
-    void start(List<Uri> clips,int width,String name){
+    void start(List<Uri> clips,int width,String name){start(Cut.original(clips),width,name);}
+    void start(Cut clips,int width,String name){
         try{
-            if(clips.isEmpty())throw new IllegalArgumentException("No clips");
+            if(clips.parts.isEmpty())throw new IllegalArgumentException("No clips");
             temp=File.createTempFile("nexttake-",".mp4",context.getCacheDir());
-            EditedMediaItemSequence.Builder sequence=new EditedMediaItemSequence.Builder(
-                new HashSet<>(Arrays.asList(C.TRACK_TYPE_AUDIO,C.TRACK_TYPE_VIDEO)));
-            Effects resize=new Effects(Collections.emptyList(),Collections.singletonList(
-                Presentation.createForWidthAndHeight(width,width*16/9,Presentation.LAYOUT_SCALE_TO_FIT)));
-            for(Uri uri:clips)sequence.addItem(new EditedMediaItem.Builder(MediaItem.fromUri(uri)).setEffects(resize).build());
-            Composition composition=new Composition.Builder(sequence.build()).build();
+            Composition composition=CutMedia.compose(clips,width);
             transformer=new Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC).setPortraitEncodingEnabled(true)
                 .addListener(new Transformer.Listener(){
