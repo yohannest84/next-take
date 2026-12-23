@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next Take · Script studio</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0b0e10;--panel:#151a1e;--line:#30373b;--muted:#aab5bd;--ink:#f6f8f8;--mint:#88f2d0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Segoe UI',system-ui,sans-serif}
+main,header{max-width:1220px;margin:auto;padding:0 clamp(18px,5vw,70px)}
+header,nav,.bar,.pair,.brand,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;padding-block:26px}
+.brand{font-size:22px;font-weight:660;letter-spacing:-.7px}
+.logo{color:var(--mint);width:32px}
+button{border:1px solid var(--line);background:#20272b;color:var(--ink);border-radius:10px;font:600 14px 'Segoe UI',sans-serif;padding:12px 17px;cursor:pointer}
+button:hover{border-color:var(--mint)}
+button:disabled{opacity:.42;cursor:default;border-color:transparent}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.primary{background:var(--mint);color:#09251c;border-color:transparent}
+.primary:hover{background:#bcffeb}
+hr{border:none;border-top:1px solid var(--line);margin:0}
+h1{font-size:clamp(28px,3vw,39px);letter-spacing:-1.3px;margin:0;line-height:1.2}
+p{margin:7px 0 0;color:var(--muted)}
+.head{margin:36px 0 24px}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr);gap:22px;align-items:start}
+section{border:1px solid var(--line);border-radius:18px;background:var(--panel);overflow:hidden}
+.bar,footer{justify-content:space-between;padding:16px 21px;min-height:60px}
+small,#stats,#status{font-size:13px;color:var(--muted)}
+b{font-weight:600}
+textarea{display:block;width:100%;background:#101417;color:var(--ink);font:17px/1.6 'Segoe UI',sans-serif;padding:22px;border:0;border-block:1px solid var(--line);resize:vertical;height:clamp(340px,53vh,620px);caret-color:var(--mint)}
+textarea:focus-visible{outline-offset:-2px}
+#label{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+#number{color:var(--mint);font:600 13px ui-monospace,Consolas,monospace;letter-spacing:1px}
+#cue{background:#080c0f;min-height:206px;padding:24px;margin:0 16px;border-radius:14px;font-size:25px;line-height:1.35;font-weight:550;letter-spacing:-.35px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow-y:auto}
+#steps{display:flex;gap:4px;margin:14px 18px 0}
+#steps span{flex:1;background:var(--line);height:4px;border-radius:4px}
+#steps .active{background:var(--mint)}
+#steps span.done{background:#429c84}
+#status{color:var(--mint)}
+#status.error{color:#ffa49c}
+details{margin:22px 0 36px;color:var(--muted);max-width:820px}
+summary{cursor:pointer;color:var(--ink);font-weight:600}
+code{color:var(--mint)}
+.hint{margin:20px 5px;font-size:14px}
+.hint b{color:var(--ink)}
+@media(max-width:780px){.grid{grid-template-columns:1fr}.head{margin-top:24px}header{gap:20px}button{padding:11px 13px}textarea{height:350px}}
+</style>
+<header>
+<div class="brand">
+<svg class="logo" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3H3V10M22 3H29V10M3 22V29H10M29 22V29H22"/><path d="M12 9L23 16L12 23Z" fill="currentColor" stroke="none"/></svg>
+Next Take</div>
+<nav><button id="open">Open file</button><input type="file" id="file" accept=".txt,.md,text/plain" hidden><button id="copy">Copy</button><button id="save" class="primary">Save script ↓</button></nav>
+</header>
+<hr>
+<main>
+<div class="head"><h1>Script studio</h1><p>Write one scene per paragraph. Use a blank line to start the next cue.</p></div>
+<div class="grid">
+<section>
+<div class="bar"><b>Script</b><span id="stats"></span></div>
+<textarea id="script" aria-label="Script" spellcheck="true" placeholder="Start writing or paste your script here…"></textarea>
+<footer><span id="status" role="status"></span><button id="clear">New script</button></footer>
+</section>
+<div>
+<section>
+<div class="bar"><div id="label"></div><span id="number"></span></div>
+<div id="cue" dir="auto"></div><div id="steps"></div>
+<footer><button id="prev">‹ &nbsp; Previous</button><small id="words"></small><button id="next">Next &nbsp; ›</button></footer>
+</section>
+<p class="hint"><b>On your phone</b><br>Save the text file to a folder you can open on Android, such as Google Drive. In Next Take tap the script icon, choose <b>Import from files</b> and save the script.</p>
+</div>
+</div>
+<details><summary>Named scenes and formatting</summary>
+<p>Put <code># Video title</code> on the first line. Use <code>## Hook</code> or another heading above each named scene. When using headings, blank lines stay inside that scene. You can also use <code>---</code> on its own line between scenes. Save as UTF-8 plain text or Markdown.</p>
+<p>This editor runs offline. It keeps one draft in this browser if local storage is available. Save a file to keep a permanent copy. No account or network connection is needed to edit.</p>
+</details>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const initial='# First take\n\nWhat if you could film a whole video without memorizing a single line?\n\nBreak your script into small scenes. Read one at a time, at your own pace.\n\nMiss a word? Stop and try this scene again. Your earlier takes are safe.\n\nWhen you’re happy with a take, tap Next. That’s a wrap!'
+let clips=[],index=0,title='',handle=null
+function parse(raw){
+ if(raw.length>200000 || raw.includes('\0'))throw Error('Use a text file under 200,000 characters.')
+ let s=raw.replace(/\uFEFF/g,'').replace(/\r\n?/g,'\n').trim()
+ let title='Untitled'
+ if(s.startsWith('# ')){title=s.split('\n')[0].slice(2).trim();s=s.slice(s.split('\n')[0].length).trim()}
+ let named=/^##[ \t]+|^---[ \t]*$/m.test(s)
+ let parts=s.split(named?/(?=^##[ \t]+)|^---[ \t]*$/m:/\n[ \t]*\n+/)
+ let clips=[]
+ for(let part of parts){
+   part=part.trim()
+   if(!part)continue
+   let label=''
+   if(part.startsWith('## ')){
+     let end=part.indexOf('\n')
+     if(end<0) throw Error('Add text below the scene heading.')
+     label=part.slice(3,end).trim()
+     part=part.slice(end+1).trim()
+   }
+   clips.push({label:label||'Scene '+(clips.length+1),words:part})
+ }
+ if(!clips.length)throw Error('Add a scene to begin.')
+ if(clips.length>500)throw Error('Use up to 500 scenes.')
+ return {title,clips}
+}
+function message(s,bad=false){$('status').textContent=s;$('status').className=bad?'error':''}
+function preview(){
+ index=Math.min(Math.max(index,0),Math.max(0,clips.length-1))
+ const scene=clips[index],words=scene?scene.words.split(/\s+/).length:0
+ $('label').textContent=scene?.label||'Preview'
+ $('cue').textContent=scene?.words||'Your scene will appear here.'
+ $('cue').scrollTop=0
+ $('number').textContent=scene?String(index+1).padStart(2,'0')+' / '+String(clips.length).padStart(2,'0'):''
+ $('prev').disabled=index===0
+ $('next').disabled=index>=clips.length-1
+ $('words').textContent=scene?words+' words · ~'+Math.ceil(words/2.4)+'s':''
+ $('steps').replaceChildren(...clips.map((_,i)=>{let v=document.createElement('span');v.className=i===index?'active':i<index?'done':'';return v}))
+ $('save').disabled=$('copy').disabled=!scene
+}
+function render(){
+ const s=$('script').value
+ try{localStorage.setItem('nexttake1',s);message('Draft saved locally')}catch{message('Draft in this window only')}
+ try{({title,clips}=parse(s))}catch(e){clips=[];message(e.message,true)}
+ $('stats').textContent=clips.length+' scenes · '+clips.reduce((n,c)=>n+c.words.split(/\s+/).length,0)+' words'
+ preview()
+}
+function reset(s){$('script').value=s;index=0;handle=null;$('save').textContent='Save script ↓';render()}
+$('script').oninput=render
+$('prev').onclick=()=>{index--;preview()}
+$('next').onclick=()=>{index++;preview()}
+$('clear').onclick=()=>{if(!$('script').value||confirm('Start over? Save your current draft first if you want to keep it.')){reset('');$('script').focus()}}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('script').value);message('Copied to clipboard')}catch{$('script').select();message('Press Ctrl+C to copy')}}
+$('open').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value=''
+ if(!f)return
+ try{
+  if(f.size>800000)throw Error('File too large.')
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())
+  parse(text)
+  if(!$('script').value||confirm('Replace the current draft with '+f.name+'?'))reset(text)
+ }catch(err){message(err.message,true)}
+}
+$('save').onclick=async()=>{
+ const text=$('script').value,filename=(title.replace(/[\\/:*?"<>|]/g,'-').slice(0,90)||'Script')+'.txt'
+ if(window.showSaveFilePicker){
+  try{
+   if(!handle)handle=await showSaveFilePicker({suggestedName:filename,types:[{description:'Next Take script',accept:{'text/plain':['.txt']}}]})
+   const stream=await handle.createWritable()
+   await stream.write(text);await stream.close();message('Saved '+handle.name);$('save').textContent='Save changes';return
+  }catch(e){handle=null;$('save').textContent='Save script ↓';if(e.name==='AbortError')return}
+ }
+ const a=document.createElement('a');a.download=filename;a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500);message('Download started')
+}
+let draft=initial
+try{draft=localStorage.getItem('nexttake1')??initial}catch{}
+reset(draft)
+</script>
+</html>

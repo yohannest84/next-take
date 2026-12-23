@@ -1,0 +1,40 @@
+// Run with Node and Playwright from the project root.
+const {chromium}=require("playwright")
+const {pathToFileURL}=require('url')
+const path=require('path'),assert=require('node:assert/strict'),fs=require('fs')
+;(async()=>{
+const browser=await chromium.launch(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{})
+try {
+const page=await browser.newPage({viewport:{width:1360,height:870}})
+const errors=[]
+page.on("pageerror",e=>errors.push(String(e)))
+page.on('dialog',dialog=>dialog.accept())
+await page.addInitScript(()=>{window.showSaveFilePicker=undefined})
+await page.goto(pathToFileURL(path.resolve('desktop/NextTake.html')).href)
+assert.equal(await page.textContent('#number'),'01 / 04')
+fs.mkdirSync('build/previews',{recursive:true})
+await page.screenshot({path:'build/previews/desktop.png'})
+await page.click('#next')
+assert.equal(await page.textContent('#number'),'02 / 04')
+await page.setInputFiles('#file','desktop/First take.txt')
+await page.waitForFunction(()=>document.getElementById('label').textContent==='Hook')
+await page.click('#next')
+assert.equal(await page.textContent('#label'),'The trick')
+const script='# Film\n\n## Intro\n你好\n\nStill here.\n## End\nSee you.'
+await page.fill('#script',script)
+await page.reload()
+assert.equal(await page.textContent('#number'),'01 / 02')
+assert.equal(await page.textContent('#cue'),'你好\n\nStill here.')
+const pending=page.waitForEvent('download')
+await page.click('#save')
+const file=await pending
+assert.equal(file.suggestedFilename(),'Film.txt')
+assert.equal(fs.readFileSync(await file.path(),'utf8'),script)
+await page.fill('#script','## Intro')
+assert(await page.isDisabled('#save'))
+await page.setViewportSize({width:375,height:800})
+assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+assert.deepEqual(errors,[])
+console.log('Desktop editor passed')
+}finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,0 +1,207 @@
+package studio.nexttake;
+
+import android.annotation.SuppressLint;
+import android.content.*;
+import android.hardware.camera2.*;
+import android.hardware.camera2.params.*;
+import android.media.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.MediaStore;
+import android.util.*;
+import android.view.Surface;
+import java.util.*;
+
+/** Enqueues all state transitions and frame delivery on one looper. */
+class Camera {
+    interface Events {
+        void ready();
+        void failed(String reason);
+        void started();
+        void paused(boolean pause);
+        void finished(Uri uri, String error);
+        void warning(String reason);
+    }
+    private final Handler io, ui=new Handler(Looper.getMainLooper());
+    private final Context app;
+    private final Lens lens;
+    private final Size size;
+    private final Events events;
+    private final Pipeline gl=new Pipeline();
+    private CameraDevice device;
+    private CameraCaptureSession session;
+    private Lens.Settings settings;
+    private boolean closed, ready, paused;
+    private MediaRecorder recorder;
+    private Uri uri;
+    private ParcelFileDescriptor fd;
+    private Surface output, screen;
+    private int frames;
+
+    Camera(Context context, Handler io, Lens lens, Size size, Events events) {
+        app=context.getApplicationContext();
+        this.io=io; this.lens=lens; this.size=size; this.events=events;
+    }
+    @SuppressLint("MissingPermission")
+    void open(Surface target, Lens.Settings initial, Look look, float amount) {
+        io.post(()->{
+            screen=target; settings=initial;
+            try {
+                gl.open(target,size.getWidth(),size.getHeight(),lens.rotation,lens.front,look,this::frame);
+                gl.amount=amount;
+                app.getSystemService(CameraManager.class).openCamera(lens.deviceId,new CameraDevice.StateCallback(){
+                    public void onOpened(CameraDevice d) {
+                        if(closed) { d.close(); return; }
+                        device=d;
+                        try {
+                            OutputConfiguration dest=new OutputConfiguration(gl.input);
+                            if(lens.physical!=null) dest.setPhysicalCameraId(lens.physical);
+                            d.createCaptureSession(new SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
+                                Collections.singletonList(dest),io::post,new CameraCaptureSession.StateCallback(){
+                                public void onConfigured(CameraCaptureSession s) {
+                                    if(closed) {s.close();return;}
+                                    session=s;
+                                    try { repeat(); }
+                                    catch(Exception e) {fail("Camera settings rejected. Try another lens.",e);}
+                                }
+                                public void onConfigureFailed(CameraCaptureSession s) {
+                                    fail("Try a smaller video size or another lens.",null);
+                                }
+                            }));
+                        } catch(Exception e) {fail("Could not start camera preview.",e);}
+                    }
+                    public void onError(CameraDevice d,int code) {d.close();fail("Camera error "+code+". Close other camera apps and retry.",null);}
+                    public void onDisconnected(CameraDevice d) {d.close();fail("Camera disconnected.",null);}
+                },io);
+                io.postDelayed(()->{if(!ready && !closed) fail("No camera frames. Try another lens or size.",null);},15000);
+            } catch(Exception e) {fail("Preview unavailable. Check camera access and retry.",e);}
+        });
+    }
+    private void repeat() throws CameraAccessException {
+        CaptureRequest.Builder b=device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
+        b.addTarget(gl.input); lens.apply(b,settings);
+        session.setRepeatingRequest(b.build(),null,io);
+    }
+    void apply(Lens.Settings value) {
+        io.post(()->{
+            if(closed) return;
+            settings=value;
+            try { if(session!=null) repeat(); }
+            catch(Exception e) { Log.w("Next Take","Settings",e); ui.post(()->events.warning("The camera rejected that combination.")); }
+        });
+    }
+    void look(Look look,float strength) {
+        io.post(()->{
+            if(closed) return;
+            try { if(look!=null) gl.grade(look); gl.amount=strength; }
+            catch(Exception e) {fail("Could not load this look.",e);}
+        });
+    }
+    private void frame() {
+        if(closed) return;
+        try {
+            boolean writing=recorder!=null && !paused;
+            gl.frame(writing);
+            if(writing) frames++;
+            if(!ready) {ready=true; ui.post(events::ready);}
+        } catch(Exception e) {fail("Preview interrupted. Tap to retry.",e);}
+    }
+    void start(String file,boolean audio) {
+        io.post(()->{
+            if(closed || !ready || recorder!=null) { ui.post(()->events.finished(null,"Camera unavailable.")); return; }
+            try {
+                ContentValues v=new ContentValues();
+                v.put(MediaStore.Video.Media.DISPLAY_NAME,file+".mp4");
+                v.put(MediaStore.Video.Media.MIME_TYPE,"video/mp4");
+                v.put(MediaStore.Video.Media.RELATIVE_PATH,Environment.DIRECTORY_MOVIES+"/NextTake");
+                v.put(MediaStore.Video.Media.IS_PENDING,1);
+                ContentResolver resolver=app.getContentResolver();
+                uri=Objects.requireNonNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v));
+                fd=Objects.requireNonNull(resolver.openFileDescriptor(uri,"rw"));
+                MediaRecorder r=Build.VERSION.SDK_INT>=31?new MediaRecorder(app):new MediaRecorder();
+                recorder=r;
+                r.setOnErrorListener((source,what,extra)->{
+                    if(recorder==source) finish(false,"Recording interrupted.");
+                });
+                r.setOnInfoListener((source,what,extra)->{
+                    if(recorder==source && what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) finish(true,"File limit reached.");
+                });
+                if(audio) r.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
+                r.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                r.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+                r.setVideoEncodingBitRate(size.getWidth()>=3840?55_000_000:size.getWidth()>=1920?18_000_000:8_000_000);
+                r.setVideoFrameRate(30);
+                r.setVideoSize(size.getHeight(),size.getWidth());
+                if(audio) {
+                    r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                    r.setAudioSamplingRate(48000);
+                    r.setAudioEncodingBitRate(160000);
+                }
+                r.setOutputFile(fd.getFileDescriptor());
+                r.prepare();
+                output=r.getSurface();
+                gl.attach(output);
+                frames=0; paused=false;
+                r.start();
+                ui.post(events::started);
+            } catch(Exception e) {
+                Log.e("Next Take","Start recording",e);
+                finish(false,"Can't record. Check storage or try a lower resolution.");
+            }
+        });
+    }
+    void pause(boolean pause) {
+        io.post(()->{
+            if(recorder==null || paused==pause) return;
+            try {
+                if(pause) recorder.pause(); else recorder.resume();
+                paused=pause;
+                ui.post(()->events.paused(pause));
+            } catch(Exception e) {finish(true,"Could not pause or resume. Take ended.");}
+        });
+    }
+    void stop() { io.post(()->{if(recorder!=null) finish(true,null);}); }
+    private void finish(boolean save,String error) {
+        Uri result=null;
+        gl.detach();
+        if(recorder!=null) {
+            if(save) try {recorder.stop();} catch(RuntimeException e) {
+                Log.e("Next Take","Finalize",e); save=false; error="Take couldn't be finalized. Try a longer take.";
+            }
+            recorder.release(); recorder=null;
+        }
+        if(output!=null) {output.release();output=null;}
+        if(fd!=null) {try{fd.close();}catch(Exception ignored){} fd=null;}
+        if(uri!=null) {
+            try {
+                if(save && frames>0) {
+                    ContentValues v=new ContentValues();
+                    v.put(MediaStore.Video.Media.IS_PENDING,0);
+                    if(app.getContentResolver().update(uri,v,null,null)>0) result=uri;
+                }
+                if(result==null) app.getContentResolver().delete(uri,null,null);
+            } catch(Exception e) {Log.e("Next Take","Publish",e);error="Check storage. Couldn't publish this take.";}
+            uri=null;
+        }
+        Uri saved=result;
+        String message=error==null && saved==null?"No frames saved. Try again.":error;
+        ui.post(()->events.finished(saved,message));
+    }
+    private void fail(String reason,Exception e) {
+        if(closed) return;
+        Log.e("Next Take",reason,e);
+        release();
+        ui.post(()->events.failed(reason));
+    }
+    void close(){ io.post(this::release); }
+    private void release() {
+        if(closed) return;
+        closed=true;
+        if(recorder!=null) finish(true,null);
+        if(session!=null) session.close();
+        if(device!=null) device.close();
+        gl.close();
+        if(screen!=null) screen.release();
+    }
+}

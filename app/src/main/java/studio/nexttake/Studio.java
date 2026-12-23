@@ -1,0 +1,725 @@
+package studio.nexttake;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.hardware.camera2.*;
+import android.net.Uri;
+import android.os.*;
+import android.text.*;
+import android.util.*;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.concurrent.*;
+import static android.hardware.camera2.CameraMetadata.*;
+
+public class Studio extends Widgets implements TextureView.SurfaceTextureListener {
+    private static final int OPEN_SCRIPT=10, OPEN_LOOK=11, SAVE_SCRIPT=12;
+    private SharedPreferences prefs;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final HandlerThread thread=new HandlerThread("Next Take camera");
+    private final ExecutorService files=Executors.newSingleThreadExecutor();
+    private Handler io;
+    private final ArrayList<Lens> lenses=new ArrayList<>();
+    private Lens lens;
+    private Lens.Settings config=new Lens.Settings();
+    private Size size;
+    private Look grade=Look.preset(0), custom;
+    private int intensity=100;
+    private Camera camera;
+    private TextureView preview;
+    private boolean live,ready,gridOn,compact;
+    private FrameLayout root,stage,frame;
+    private View grid;
+    private LinearLayout card,zoomRow;
+    private ScrollView reader;
+    private TextView title,clock,lines,scene,indicator,feedback,back,next,notice,mini,changeType;
+    private Icon record,flip;
+    private final TextView[] values=new TextView[6];
+    private final String[] labels={"ISO","SHUTTER","EV","WB","FOCUS","LUT"};
+    private Script script;
+    private String raw,project,export;
+    private int index,font,shade,rows,delay;
+    private boolean center;
+    private enum State {IDLE, COUNT, START, LIVE, HOLD, WAIT, END}
+    private State state=State.IDLE;
+    private long start,elapsed;
+    private int generation;
+    private final Runnable tick=new Runnable() {
+        public void run(){
+            if(state!=State.LIVE)return;
+            updateClock(elapsed+SystemClock.elapsedRealtime()-start);main.postDelayed(this,180);
+        }
+    };
+    private void updateClock(long ms) {
+        long t=ms/1000;
+        clock.setText(String.format(Locale.US,"%02d:%02d",t/60,t%60));
+    }
+    private boolean granted(String name){ return checkSelfPermission(name)==PackageManager.PERMISSION_GRANTED; }
+    private boolean mic(){return granted(Manifest.permission.RECORD_AUDIO);}
+    protected void onCreate(Bundle stateBundle) {
+        super.onCreate(stateBundle);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
+        prefs=getSharedPreferences("studio",MODE_PRIVATE);
+        thread.start();io=new Handler(thread.getLooper());
+        font=prefs.getInt("font",24);shade=prefs.getInt("shade",64);rows=prefs.getInt("rows",5);
+        center=prefs.getBoolean("center",false);delay=prefs.getInt("delay",0);
+        gridOn=prefs.getBoolean("grid",false);
+        project=prefs.getString("active","demo");
+        raw=prefs.getString("script."+project,Script.SAMPLE);
+        script=new Script(raw);
+        index=Math.min(script.scenes.size()-1,prefs.getInt("at."+project,0));
+        compact=getResources().getConfiguration().screenHeightDp<700;
+        layout();
+        showScene();
+        if(stateBundle==null && Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            CharSequence share=getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if(share!=null) edit(share.toString(),true);
+        }
+        if(!granted(Manifest.permission.CAMERA)||!mic()) {
+            if(!prefs.getBoolean("asked",false)) ask();
+        }
+    }
+    private void ask(){
+        prefs.edit().putBoolean("asked",true).apply();
+        requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},1);
+    }
+    public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        super.onRequestPermissionsResult(code,names,results);
+        if(live && camera==null) connect();
+    }
+    protected void onResume(){super.onResume();live=true;connect();}
+    protected void onPause(){live=false;disconnect();super.onPause();}
+    protected void onDestroy(){
+        main.removeCallbacksAndMessages(null);
+        thread.quitSafely();files.shutdown();super.onDestroy();
+    }
+    public void onSurfaceTextureAvailable(SurfaceTexture st,int w,int h){connect();}
+    public void onSurfaceTextureSizeChanged(SurfaceTexture st,int w,int h){}
+    public void onSurfaceTextureUpdated(SurfaceTexture st){}
+    public boolean onSurfaceTextureDestroyed(SurfaceTexture st){
+        disconnect();
+        if(!io.post(st::release)) return true;
+        return false;
+    }
+    private void disconnect(){
+        generation++;
+        main.removeCallbacksAndMessages(countToken);hide.run();main.removeCallbacks(tick);
+        if(camera!=null)camera.close();
+        camera=null;ready=false;state=State.IDLE;elapsed=0;refresh();
+    }
+    private void fail(String s){ready=false;notice.setVisibility(View.VISIBLE);notice.setText(s);refresh();}
+    private void connect(){
+        if(!live || camera!=null)return;
+        if(!granted(Manifest.permission.CAMERA)) {fail("Allow camera access");return;}
+        if(!preview.isAvailable())return;
+        if(lenses.isEmpty()) {
+            CameraManager manager=getSystemService(CameraManager.class);
+            try {
+                for(String id:manager.getCameraIdList()){
+                    try {
+                        Lens l=new Lens(manager,id,null);if(!l.sizes.isEmpty())lenses.add(l);
+                        for(String physical:l.info.getPhysicalCameraIds()){
+                            try{
+                                Lens component=new Lens(manager,id,physical);
+                                if(!component.sizes.isEmpty())lenses.add(component);
+                            }catch(Exception unavailable){Log.d("Next Take","Hidden camera "+physical);}
+                        }
+                    } catch(Exception e){Log.w("Next Take","Lens "+id,e);}
+                }
+            } catch(Exception e){Log.e("Next Take","Listing cameras",e);}
+        }
+        if(lenses.isEmpty()){fail("No 16:9 camera found · Retry");return;}
+        if(lens==null) {
+            lens=lenses.get(0);
+            String id=prefs.getString("lens",null);
+            for(Lens l:lenses)if(l.id.equals(id) || id==null && l.front && l.physical==null){lens=l;break;}
+        }
+        if(size==null) selectSize();
+        final int token=++generation;
+        Take meta=pending=new Take();
+        camera=new Camera(this,io,lens,size,callbacks(token,meta));
+        notice.setVisibility(View.VISIBLE);notice.setText("Opening camera…");refresh();
+        camera.open(new Surface(preview.getSurfaceTexture()),config.copy(),grade,intensity/100f);
+    }
+    Camera.Events callbacks(int token,Take meta){
+        return new Camera.Events(){
+            boolean valid(){return generation==token && !isDestroyed();}
+            public void ready(){
+                if(!valid())return;
+                Studio.this.ready=true;notice.setVisibility(View.GONE);refresh();
+            }
+            public void failed(String s){
+                if(valid()){disconnect();fail(s);}
+            }
+            public void warning(String s){if(valid())toast(s);}
+            public void started(){
+                if(!valid())return;
+                state=State.LIVE;start=SystemClock.elapsedRealtime();elapsed=0;tick.run();refresh();
+            }
+            public void paused(boolean pause){
+                if(!valid())return;
+                if(pause){elapsed+=SystemClock.elapsedRealtime()-start;state=State.HOLD;main.removeCallbacks(tick);updateClock(elapsed);}
+                else {state=State.LIVE;start=SystemClock.elapsedRealtime();tick.run();}
+                refresh();
+            }
+            public void finished(Uri uri,String error){
+                if(uri!=null)saveTake(uri,meta.project,meta.index,meta.title);
+                if(valid()){
+                    main.removeCallbacks(tick);state=State.IDLE;elapsed=0;refresh();
+                    if(uri!=null) {reader.scrollTo(0,0);flash("Saved   ·   Scene "+(meta.index+1)+"   /   Take "+count(meta.project,meta.index));}
+                }
+                if(!isDestroyed() && error!=null)toast(error);
+            }
+        };
+    }
+    private void selectSize(){
+        size=lens.sizes.get(0);
+        int width=prefs.getInt("width."+lens.id,1920);
+        for(Size s:lens.sizes)if(s.getWidth()==width)size=s;
+    }
+    private void changeLens(Lens l) {
+        if(state!=State.IDLE)return;
+        disconnect();lens=l;config=new Lens.Settings();selectSize();
+        prefs.edit().putString("lens",l.id).apply();connect();
+    }
+    private void flip(){
+        if(state!=State.IDLE)return;
+        for(Lens l:lenses) if(l.front!=lens.front){changeLens(l);return;}
+        toast("No opposite camera available.");
+    }
+    private void apply(){
+        if(camera!=null)camera.apply(config.copy());
+        readouts();
+    }
+    private void layout(){
+        root=new FrameLayout(this);root.setBackgroundColor(INK);setContentView(root);
+        if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{
+            Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(b.left,b.top,b.right,b.bottom);return i;
+        });
+        LinearLayout stack=column();root.addView(stack,new FrameLayout.LayoutParams(FULL,FULL));
+        LinearLayout header=row();pad(header,8,0);add(stack,header,FULL,compact?46:52,0);
+        add(header,new Icon("script","Scripts",this::scripts),42,44,0);
+        title=text("",16,WHITE,true);single(title);title.setOnClickListener(v->scripts());add(header,title,0,44,1);
+        clock=text("00:00",14,MUTED,true);clock.setTypeface(Typeface.MONOSPACE);
+        clock.setGravity(CENTER);add(header,clock,68,44,0);
+        add(header,new Icon("takes","Takes",this::takes),42,44,0);
+        add(header,new Icon("tune","Camera settings",this::settings),42,44,0);
+        stage=new FrameLayout(this);stage.setBackgroundColor(0xff050708);add(stack,stage,FULL,0,1);
+        frame=new FrameLayout(this);stage.addView(frame,new FrameLayout.LayoutParams(FULL,FULL,CENTER));
+        preview=new TextureView(this);preview.setSurfaceTextureListener(this);frame.addView(preview);
+        grid=new View(this){
+            final Paint p=new Paint();
+            protected void onDraw(Canvas c){
+                p.setColor(0x62ffffff);p.setStrokeWidth(dp(1)*.6f);
+                for(int i=1;i<=2;i++){
+                    float x=getWidth()*i/3f,y=getHeight()*i/3f;
+                    c.drawLine(x,0,x,getHeight(),p);c.drawLine(0,y,getWidth(),y,p);
+                }
+            }
+        };
+        frame.addView(grid);grid.setVisibility(gridOn?View.VISIBLE:View.GONE);
+        stage.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
+            int w=Math.min(r-l,(b-t)*9/16),h=w*16/9;
+            if(w>0 && (frame.getLayoutParams().width!=w || frame.getLayoutParams().height!=h)){
+                frame.setLayoutParams(new FrameLayout.LayoutParams(w,h,CENTER));
+                style();
+            }
+        });
+        notice=button("Opening camera…",()->{
+            if(!granted(Manifest.permission.CAMERA)){
+                if(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))ask();else permissions();
+            } else if(!ready){disconnect();connect();}
+        });
+        notice.setMaxWidth(dp(290));notice.setSingleLine(false);
+        stage.addView(notice,new FrameLayout.LayoutParams(FIT,FIT,CENTER));
+        card=column();
+        FrameLayout.LayoutParams cardPos=new FrameLayout.LayoutParams(FULL,FIT,Gravity.TOP);
+        cardPos.setMargins(dp(12),dp(10),dp(12),0);stage.addView(card,cardPos);
+        LinearLayout info=row();info.setPadding(dp(16),0,dp(4),0);
+        indicator=text("",12,MINT,true);indicator.setLetterSpacing(.05f);add(info,indicator,FIT,40,0);gap(info,10);
+        scene=text("",13,WHITE,true);single(scene);add(info,scene,0,40,1);
+        info.setOnClickListener(v->scenes());
+        changeType=button("Aa",this::type);changeType.setTextSize(16);pad(changeType,0,0);surface(changeType,0,12);
+        add(info,changeType,42,40,0);add(info,new Icon("edit","Edit script",()->{if(idle())edit(raw,false);}),40,40,0);
+        add(card,info,FULL,40,0);
+        reader=new ScrollView(this);reader.setVerticalScrollBarEnabled(true);reader.setScrollbarFadingEnabled(false);
+        lines=text("",24,WHITE,true);lines.setLineSpacing(dp(2),1.04f);lines.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        lines.setPadding(dp(16),0,dp(16),dp(4));reader.addView(lines);
+        add(card,reader,FULL,FIT,0);
+        View progress=new View(this){
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            protected void onDraw(Canvas c){
+                float n=script.scenes.size(),space=n>36?0:dp(3),w=(getWidth()+space)/n;
+                for(int i=0;i<n;i++){
+                    p.setColor(i==index?MINT:count(project,i)>0?0x9988f2d0:0x40ffffff);
+                    c.drawRoundRect(i*w,0,(i+1)*w-space,getHeight(),dp(2),dp(2),p);
+                }
+            }
+        };
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(FULL,dp(3));pp.setMargins(dp(16),dp(9),dp(16),dp(12));card.addView(progress,pp);
+        mini=button("Cue",()->{card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);});
+        FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(FIT,dp(44),Gravity.TOP|Gravity.START);
+        mp.setMargins(dp(12),dp(12),0,0);stage.addView(mini,mp);mini.setVisibility(View.GONE);
+        LinearLayout tools=row();pad(tools,13,0);
+        FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(FULL,dp(46),Gravity.BOTTOM);tp.bottomMargin=dp(10);stage.addView(tools,tp);
+        Icon guide=new Icon("grid","Toggle thirds grid",()->{
+            gridOn=!gridOn;grid.setVisibility(gridOn?View.VISIBLE:View.GONE);prefs.edit().putBoolean("grid",gridOn).apply();
+        });
+        surface(guide,0xb0111518,24);add(tools,guide,44,44,0);
+        zoomRow=row();zoomRow.setGravity(CENTER);add(tools,zoomRow,0,44,1);
+        flip=new Icon("flip","Switch front and rear camera",this::flip);surface(flip,0xb0111518,24);add(tools,flip,44,44,0);
+        feedback=text("",14,INK,true);pad(feedback,16,9);feedback.setBackground(shape(MINT,20));feedback.setVisibility(View.GONE);
+        FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(FIT,FIT,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
+        fp.bottomMargin=dp(72);stage.addView(feedback,fp);
+        LinearLayout controls=row();pad(controls,5,0);controls.setBackgroundColor(PANEL);
+        add(stack,controls,FULL,compact?52:62,0);
+        for(int i=0;i<6;i++) {
+            int tab=i;LinearLayout cell=column();cell.setGravity(CENTER);surface(cell,0,10);
+            TextView n=text(labels[i],10,MUTED,true);n.setLetterSpacing(.04f);n.setGravity(CENTER);cell.addView(n);gap(cell,4);
+            values[i]=text("Auto",13,WHITE,true);single(values[i]);values[i].setGravity(CENTER);
+            values[i].setAutoSizeTextTypeUniformWithConfiguration(9,13,1,TypedValue.COMPLEX_UNIT_SP);
+            add(cell,values[i],FULL,19,0);cell.setOnClickListener(v->control(tab));add(controls,cell,0,FULL,1);
+        }
+        LinearLayout deck=row();pad(deck,16,0);add(stack,deck,FULL,compact?86:108,0);
+        back=button("‹  Prev",this::previous);add(deck,back,0,52,1);gap(deck,15);
+        record=new Icon("rec","Record",this::record);add(deck,record,compact?76:84,compact?76:84,0);
+        gap(deck,15);next=button("Next  ›",this::next);add(deck,next,0,52,1);
+    }
+
+    private void style(){
+        card.setBackground(shape((shade*255/100<<24)|0x090e13,19));
+        lines.setTextSize(font);lines.setGravity(center?CENTER:Gravity.START);
+        int height=stage.getHeight();
+        int max=Math.max(dp(42),height-dp(138));
+        if(!ready && height>0)max=Math.max(dp(38),height/2-dp(110));
+        int h=Math.max(1,Math.min(rows,max/lines.getLineHeight()));
+        int w=stage.getWidth()-dp(56);
+        if(w<=0)return;
+        lines.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        ViewGroup.LayoutParams lp=reader.getLayoutParams();
+        int target=Math.min(h*lines.getLineHeight()+dp(5),lines.getMeasuredHeight());
+        if(lp.height!=target){lp.height=target;reader.setLayoutParams(lp);}
+    }
+    private void showScene(){
+        title.setText(script.title);
+        lines.setText(script.scenes.get(index).words);
+        indicator.setText(String.format(Locale.US,"%02d / %02d",index+1,script.scenes.size()));
+        scene.setText(script.scenes.get(index).label);
+        prefs.edit().putInt("at."+project,index).apply();
+        reader.scrollTo(0,0);refresh();
+    }
+    private void refresh(){
+        boolean busy=state!=State.IDLE, recording=state==State.LIVE||state==State.HOLD;
+        record.kind=busy?"stop":"rec";record.invalidate();
+        record.setContentDescription(state==State.COUNT?"Cancel countdown":busy?"Stop":"Record");
+        enabled(record,ready && (recording||!busy||state==State.COUNT));
+        back.setText(recording?(state==State.HOLD?"Resume":"Pause"):"‹  Prev");
+        enabled(back,recording || (!busy && index>0));
+        boolean last=index==script.scenes.size()-1;
+        next.setText(last?"Scenes":"Next  ›");next.setTextColor(MINT);
+        enabled(next,!busy || state==State.HOLD || state==State.LIVE);
+        enabled(flip,!busy && lenses.size()>1);
+        clock.setTextColor(busy?RED:MUTED);
+        if(!busy)clock.setText(mic()?"00:00":"MUTE");
+        if(state==State.HOLD)clock.setTextColor(MINT);
+        card.getChildAt(2).invalidate();style();readouts();
+    }
+    private void readouts(){
+        String[] info={config.manual?""+config.iso:"Auto",config.manual?"1/"+config.shutter:"Auto",
+            config.manual?"—":config.locked?"Lock":String.format(Locale.US,"%+.1f",lens==null?0f:config.ev*lens.step),
+            wbName(config.wb),config.focus<0?(lens!=null && lens.near==0 && lens.af!=null && lens.af.length==1?"Fixed":"Auto"):diopter(config.focus),grade.name};
+        for(int i=0;i<6;i++){
+            values[i].setText(info[i]);
+            values[i].setTextColor(info[i].matches("Auto|Clean|Fixed|—|[+]0.0")?WHITE:MINT);
+        }
+        zoomRow.removeAllViews();
+        LinearLayout choices=row();choices.setBackground(shape(0xb0111518,23));pad(choices,3,2);
+        if(lens!=null){
+            ArrayList<Float> stops=new ArrayList<>(lens.stops);
+            if(stops.size()>4)stops.removeIf(f->f==3f);
+            while(stops.size()>4)stops.remove(stops.size()-2);
+            for(float f:stops) {
+                TextView v=button(Lens.ratio(f),()->{config.zoom=f;apply();});
+                v.setOnLongClickListener(x->{lenses();return true;});
+                pad(v,0,0);v.setTextSize(12);boolean on=Math.abs(f-config.zoom)<.01;
+                surface(v,on?MINT:0,24);v.setTextColor(on?INK:WHITE);add(choices,v,42,38,0);
+            }
+        }
+        zoomRow.addView(choices);
+        if(lens==null || lens.stops.size()==1) {
+            TextView v=button("Lens",this::lenses);v.setTextSize(12);add(choices,v,58,38,0);
+        }
+    }
+    private final Runnable hide=()->feedback.setVisibility(View.GONE);
+    private void flash(String s){
+        feedback.setText(s);feedback.setVisibility(View.VISIBLE);main.removeCallbacks(hide);main.postDelayed(hide,2000);
+    }
+    private boolean idle(){if(state==State.IDLE)return true;toast("Stop this take first.");return false;}
+    private void previous(){
+        if(state==State.LIVE||state==State.HOLD){
+            boolean hold=state==State.LIVE;state=State.WAIT;refresh();camera.pause(hold);
+        } else if(state==State.IDLE && index>0){index--;showScene();}
+    }
+    private void next(){
+        if(index+1<script.scenes.size()){index++;showScene();}
+        else scenes();
+    }
+    static class Take {String project,title;int index;}
+    private Take pending;
+    private void record(){
+        if(!ready)return;
+        if(state==State.COUNT){state=State.IDLE;main.removeCallbacksAndMessages(countToken);hide.run();refresh();}
+        else if(state==State.IDLE) {
+            if(!mic()) {
+                new AlertDialog.Builder(this).setTitle("Microphone off").setMessage("This take will have no sound.")
+                    .setPositiveButton("Record silently",(d,w)->begin()).setNegativeButton("Permissions",(d,w)->permissions()).show();
+            } else begin();
+        } else if(state==State.LIVE||state==State.HOLD){state=State.END;refresh();camera.stop();}
+    }
+    private final Object countToken=new Object();
+    private void begin(){
+        if(!ready || state!=State.IDLE)return;
+        state=State.COUNT;refresh();main.removeCallbacks(hide);countdown(delay);
+    }
+    private void countdown(int left){
+        if(state!=State.COUNT || !ready)return;
+        if(left>0){
+            feedback.setText("Recording in "+left);feedback.setVisibility(View.VISIBLE);
+            main.postDelayed(()->countdown(left-1),countToken,1000);return;
+        }
+        hide.run();
+        pending.project=project;pending.index=index;pending.title=script.title;
+        String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(new Date());
+        String file=String.format(Locale.US,"%s_S%02d_T%02d_%s",script.slug(),index+1,count(project,index)+1,stamp);
+        state=State.START;refresh();camera.start(file,mic());
+    }
+    public boolean onKeyDown(int code,KeyEvent e){
+        if(code==KeyEvent.KEYCODE_VOLUME_DOWN||code==KeyEvent.KEYCODE_VOLUME_UP) {
+            if(e.getRepeatCount()==0){
+                if(code==KeyEvent.KEYCODE_VOLUME_DOWN && next.isEnabled())next();
+                if(code==KeyEvent.KEYCODE_VOLUME_UP && record.isEnabled())record();
+            }
+            return true;
+        }
+        return super.onKeyDown(code,e);
+    }
+    public boolean onKeyUp(int code,KeyEvent e) {
+        if(code==KeyEvent.KEYCODE_VOLUME_UP||code==KeyEvent.KEYCODE_VOLUME_DOWN)return true;
+        return super.onKeyUp(code,e);
+    }
+    private void permissions(){
+        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));
+    }
+    private void type(){
+        Sheet s=new Sheet("Teleprompter");
+        s.slider("Text size",28,font-16,n->""+(16+n),n->{font=16+n;style();});
+        s.slider("Background",95,shade,n->n+"%",n->{shade=n;style();});
+        s.slider("Visible lines",7,rows-1,n->""+(n+1),n->{rows=n+1;style();});
+        s.action(center?"Align left":"Center text",false,()->{center=!center;style();s.close();});
+        s.action("Hide prompt",false,()->{card.setVisibility(View.GONE);mini.setVisibility(View.VISIBLE);s.close();});
+        s.dialog.setOnDismissListener(d->prefs.edit().putInt("font",font).putInt("shade",shade).putInt("rows",rows).putBoolean("center",center).apply());
+        s.show();
+    }
+    private void scenes(){
+        Sheet s=new Sheet("Scenes");
+        for(int i=0;i<script.scenes.size();i++){
+            int pos=i;Script.Scene sc=script.scenes.get(i);
+            int total=count(project,i);
+            s.action(String.format(Locale.US,"%02d   %s   ·   %s",i+1,total>0?total+" takes":"Unshot",sc.label+"   "+sc.words),i==index,()->{
+                index=pos;showScene();s.close();
+            });
+        }
+        if(state==State.IDLE)s.action("Open scripts",false,()->{s.close();scripts();});
+        s.show();
+    }
+    private void scripts(){
+        if(!idle())return;
+        Sheet s=new Sheet("Scripts");
+        s.action("View scenes   ·   "+script.scenes.size(),true,()->{s.close();scenes();});
+        s.action("Edit current script",false,()->{s.close();edit(raw,false);});
+        s.action("New script or paste",false,()->{s.close();edit("",true);});
+        s.action("Import from files",false,()->{s.close();pick(OPEN_SCRIPT);});
+        String source=prefs.getString("source."+project,null);
+        if(source!=null)s.action("Refresh from linked file",false,()->{
+            s.close();readDocument(OPEN_SCRIPT,Uri.parse(source),true);
+        });
+        s.action("Export script",false,()->{
+            s.close();export=raw;
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain").putExtra(Intent.EXTRA_TITLE,script.slug()+".txt"),SAVE_SCRIPT);
+        });
+        s.label("On this phone");
+        ArrayList<String> ids=new ArrayList<>();
+        for(String key:prefs.getAll().keySet()) if(key.startsWith("script."))ids.add(key.substring(7));
+        if(!ids.contains("demo"))ids.add("demo");
+        ids.sort(Collections.reverseOrder());
+        for(String id:ids) {
+            String data=prefs.getString("script."+id,Script.SAMPLE);
+            Script other=new Script(data);
+            s.action(other.title+"   ·   "+other.scenes.size()+" scenes",id.equals(project),()->{
+                load(id,data);s.close();
+            });
+        }
+        s.show();
+    }
+    private void load(String id,String data){
+        script=new Script(data);project=id;raw=data;
+        index=Math.min(script.scenes.size()-1,prefs.getInt("at."+id,0));
+        prefs.edit().putString("script."+id,data).putString("active",id).apply();
+        showScene();
+    }
+    private void edit(String data,boolean fresh){
+        edit(data,fresh,null);
+    }
+    private void edit(String data,boolean fresh,Uri source){
+        Sheet s=new Sheet(fresh?"New script":"Edit script");
+        s.label("Leave a blank line between scenes, or add ## headings for named scenes.");
+        EditText field=new EditText(this);field.setTextColor(WHITE);field.setTextSize(17);
+        field.setHint("# My video\n\n## Hook\nMy first line…\n\n## Story\nMy second line…");
+        field.setMinLines(6);field.setMaxLines(12);field.setGravity(Gravity.START|Gravity.TOP);field.setText(data);
+        field.setBackground(shape(INK,14));pad(field,14,12);field.setHorizontallyScrolling(false);
+        field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        s.box.addView(field);gap(s.box,12);
+        TextView save=primary("Save script",()->{
+            try {
+                String value=field.getText().toString();
+                boolean split=!fresh && countAll(project)>0 && !raw.equals(value);
+                String id=fresh||split?Long.toString(System.currentTimeMillis()):project;
+                String link=source==null?prefs.getString("source."+project,null):source.toString();
+                load(id,value);
+                if(source!=null || split && link!=null){
+                    try {
+                        getContentResolver().takePersistableUriPermission(Uri.parse(link),Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        prefs.edit().putString("source."+id,link).apply();
+                    } catch(SecurityException unavailable){toast("Saved locally. This provider does not support a lasting link.");}
+                }
+                s.close();
+                if(split)toast("Saved a new version. Earlier takes stay with the original.");
+            }catch(IllegalArgumentException e){field.setError(e.getMessage());}
+        });
+        add(s.wrap,save,FULL,48,0);s.show();
+    }
+
+    private void pick(int code){
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),code);
+    }
+    protected void onActivityResult(int code,int result,Intent intent){
+        super.onActivityResult(code,result,intent);
+        if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
+        readDocument(code,intent.getData(),false);
+    }
+    private void readDocument(int code,Uri uri,boolean linked){
+        String startingProject=project;
+        files.execute(()->{
+            try{
+                if(code==SAVE_SCRIPT){
+                    try(OutputStream stream=getContentResolver().openOutputStream(uri,"wt")){
+                        stream.write((export==null?raw:export).getBytes(StandardCharsets.UTF_8));
+                    }
+                    main.post(()->toast("Script exported"));return;
+                }
+                try(InputStream input=getContentResolver().openInputStream(uri)){
+                    int limit=code==OPEN_SCRIPT?800000:16000000;
+                    ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                    byte[] buf=new byte[8192];int n;
+                    while((n=input.read(buf))!=-1){
+                        if(bytes.size()+n>limit)throw new IOException("File too large.");
+                        bytes.write(buf,0,n);
+                    }
+                    String data=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes.toByteArray())).toString();
+                    if(code==OPEN_SCRIPT) {
+                        new Script(data);
+                        main.post(()->{
+                            if(isDestroyed() || !idle() || !project.equals(startingProject))return;
+                            if(linked && data.equals(raw)){toast("Script is already up to date.");return;}
+                            edit(data,!linked,uri);
+                        });
+                    } else {
+                        Look parsed=Look.parse(new StringReader(data),"Custom");
+                        main.post(()->{if(!isDestroyed()){custom=parsed;setGrade(parsed);toast("Custom LUT loaded");}});
+                    }
+                }
+            }catch(Exception e){
+                main.post(()->toast(linked?"Can't refresh this file. Try importing it again.":code==OPEN_LOOK?"Choose a valid 3D .cube LUT, size 2–64.":code==SAVE_SCRIPT?"Can't write script.":"Choose a UTF-8 .txt or .md file with scenes."));
+            }
+        });
+    }
+    private int count(String id,int num){return prefs.getInt("count."+id+"."+num,0);}
+    private int countAll(String id){return prefs.getInt("total."+id,0);}
+    private void saveTake(Uri uri,String id,int num,String t){
+        int n=count(id,num)+1;
+        String key="take."+System.currentTimeMillis();
+        prefs.edit().putInt("count."+id+"."+num,n).putInt("total."+id,countAll(id)+1)
+            .putString(key,uri.toString()).putString("label."+key,"S"+(num+1)+"   /   Take "+n+"     "+t)
+            .putString("id."+key,id).apply();
+    }
+    private void takes(){
+        if(!idle())return;
+        Sheet s=new Sheet("Takes");
+        ArrayList<String> keys=new ArrayList<>();
+        for(String key:prefs.getAll().keySet()) if(key.startsWith("take."))keys.add(key);
+        keys.sort(Collections.reverseOrder());
+        s.label(keys.isEmpty()?"Record your first scene. Clips will appear here and in Movies/NextTake.":"Saved to Movies/NextTake   ·   Tap to play");
+        for(String key:keys){
+            Uri uri=Uri.parse(prefs.getString(key,""));
+            LinearLayout r=row();TextView play=button(prefs.getString("label."+key,"Take"),()->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+                catch(Exception e){toast("Can't play this take. Check Movies/NextTake.");}
+            });
+            play.setGravity(Gravity.CENTER_VERTICAL);
+            if(project.equals(prefs.getString("id."+key,"")))play.setTextColor(MINT);
+            add(r,play,0,48,1);gap(r,6);
+            add(r,button("Share",()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                .setType("video/mp4").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share take"))),76,48,0);
+            s.box.addView(r);gap(s.box,7);
+        }
+        s.show();
+    }
+    private void settings(){
+        Sheet s=new Sheet("Camera settings");
+        if(lens!=null) {
+            s.action(lens.name+"    ·    "+Lens.ratio(config.zoom),false,()->{s.close();lenses();});
+            s.label("Portrait video   ·   30 fps target   ·   H.264");
+            LinearLayout r=row();
+            for(Size choice:lens.sizes) {
+                String label=choice.getWidth()==3840?"4K":choice.getHeight()+"p";
+                Runnable choose=()->{if(idle()){
+                    prefs.edit().putInt("width."+lens.id,choice.getWidth()).apply();size=choice;s.close();disconnect();connect();
+                }};
+                add(r,size.equals(choice)?primary(label,choose):button(label,choose),0,46,1);gap(r,5);
+            }
+            s.box.addView(r);gap(s.box,10);
+            if(lens.torch)s.action("Torch    "+(config.light?"On":"Off"),config.light,()->{config.light=!config.light;apply();s.close();});
+            if(lens.stabilized)s.action("Video stabilization    "+(config.steady?"On":"Off"),config.steady,()->{config.steady=!config.steady;apply();s.close();});
+            s.action("Reset camera and color",false,()->{config=new Lens.Settings();intensity=100;setGrade(Look.preset(0));apply();s.close();});
+        }
+        s.slider("Countdown",10,delay,n->n==0?"Off":n+" s",n->{delay=n;prefs.edit().putInt("delay",delay).apply();});
+        s.action("Teleprompter",false,()->{s.close();type();});
+        s.label("Volume up starts or stops a take. Volume down advances the cue. Pause and Next keep scenes in one file under the starting scene.");
+        if(!mic() || !granted(Manifest.permission.CAMERA))s.action("Manage permissions",false,()->{s.close();permissions();});
+        s.label("Next Take   /   1.0.1");
+        s.show();
+    }
+    private void lenses(){
+        if(lens==null)return;
+        Sheet s=new Sheet("Lens & zoom");
+        s.label("Auto lens allows optical switching. A fixed lens requests a specific camera module.");
+        for(Lens l:lenses)s.action(l.name,l==lens,()->{if(idle()){s.close();changeLens(l);}});
+        if(lens.minZoom<lens.maxZoom) {
+            s.label("Zoom can be digital. Android controls optical switching on multi-lens cameras.");
+            double base=Math.log(lens.maxZoom/lens.minZoom);
+            s.slider("Zoom",300,(int)(300*Math.log(config.zoom/lens.minZoom)/base),
+                n->Lens.ratio((float)(lens.minZoom*Math.exp(n*base/300))),
+                n->{config.zoom=Math.min(lens.maxZoom,(float)(lens.minZoom*Math.exp(n*base/300)));apply();});
+        }
+        s.show();
+    }
+    private String wbName(int mode){
+        if(mode==CONTROL_AWB_MODE_OFF)return config.temp+"K";
+        if(config.freeze)return "Lock";
+        return switch(mode){
+            case CONTROL_AWB_MODE_INCANDESCENT -> "Tungsten";
+            case CONTROL_AWB_MODE_FLUORESCENT -> "Fluor.";
+            case CONTROL_AWB_MODE_WARM_FLUORESCENT -> "Warm";
+            case CONTROL_AWB_MODE_DAYLIGHT -> "Day";
+            case CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> "Cloud";
+            case CONTROL_AWB_MODE_TWILIGHT -> "Dusk";
+            case CONTROL_AWB_MODE_SHADE -> "Shade";
+            default -> "Auto";
+        };
+    }
+    private String diopter(float f){return f==0?"∞":String.format(Locale.US,"%.1f D",f);}
+    private void control(int tab){
+        if(tab==5){looks();return;}
+        if(lens==null){toast("Connect the camera first.");return;}
+        Sheet s=new Sheet(new String[]{"ISO","Shutter speed","Exposure","White balance","Focus"}[tab]);
+        if(tab==0||tab==1){
+            s.action("Auto exposure",!config.manual,()->{config.manual=false;config.locked=false;apply();s.close();});
+            if(!lens.manual)s.label("This camera does not expose manual sensor controls.");
+            else {
+                s.label("Choosing ISO or shutter switches both to manual.");
+                if(tab==0) {
+                    int min=lens.iso.getLower(),max=lens.iso.getUpper();
+                    TreeSet<Integer> options=new TreeSet<>(Arrays.asList(min,max));
+                    for(int v:new int[]{50,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400,8000,12800})
+                        if(lens.iso.contains(v)) options.add(v);
+                    for(int v:options)s.action("ISO  "+v,config.manual&&config.iso==v,()->{
+                        config.iso=v;manual();s.close();
+                    });
+                } else {
+                    for(int v:new int[]{30,40,48,50,60,80,100,120,125,160,200,240,250,320,400,500,800,1000,2000,4000,8000})
+                        if(lens.time.contains(1_000_000_000L/v))s.action("1/"+v+" s",config.manual&&config.shutter==v,()->{
+                            config.shutter=v;manual();s.close();
+                        });
+                }
+            }
+        }else if(tab==2){
+            s.label("Exposure compensation uses automatic ISO and shutter.");
+            s.action("Auto   ·   Reset EV",false,()->{config.ev=0;config.manual=false;config.locked=false;apply();s.close();});
+            if(lens.lockable && !config.manual)s.action(config.locked?"Unlock exposure":"Lock exposure",config.locked,()->{
+                config.locked=!config.locked;apply();s.close();
+            });
+            if(lens.ev!=null && !lens.ev.getLower().equals(lens.ev.getUpper())){
+                int low=lens.ev.getLower();
+                s.slider("EV",lens.ev.getUpper()-low,config.ev-low,n->String.format(Locale.US,"%+.2f",(low+n)*lens.step),
+                    n->{config.manual=false;config.locked=false;config.ev=low+n;apply();});
+            }else s.label("Exposure compensation unavailable.");
+        } else if(tab==3){
+            if(lens.wbLock && config.wb==CONTROL_AWB_MODE_AUTO)
+                s.action(config.freeze?"Unlock white balance":"Lock auto white balance",config.freeze,()->{
+                    config.freeze=!config.freeze;apply();s.close();
+                });
+            if(lens.kelvin!=null){
+                int min=lens.kelvin.getLower(),max=lens.kelvin.getUpper();
+                s.slider("Temperature",(max-min)/25,(lens.kelvin.clamp(config.temp)-min)/25,n->(min+n*25)+" K",
+                    n->{config.temp=min+n*25;config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();});
+                if(lens.tint)s.slider("Tint",100,config.tint+50,n->String.valueOf(n-50),
+                    n->{config.tint=n-50;config.temp=lens.kelvin.clamp(config.temp);config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();});
+            }
+            for(int i=1;i<=8;i++)if(Lens.has(lens.wb,i)){
+                int value=i;
+                s.action(new String[]{"","Auto","Incandescent","Fluorescent","Warm fluorescent","Daylight","Cloudy","Twilight","Shade"}[i],
+                    config.wb==i && !config.freeze,()->{config.wb=value;config.freeze=false;apply();s.close();});
+            }
+        }else{
+            boolean continuous=Lens.has(lens.af,CONTROL_AF_MODE_CONTINUOUS_VIDEO)||Lens.has(lens.af,CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            s.action(continuous?"Continuous autofocus":"Camera default",config.focus<0,()->{config.focus=-1;apply();s.close();});
+            if(lens.near>0) {
+                s.label("Manual focus   ·   Infinity to nearest");
+                s.slider("Focus",200,(int)(Math.max(0,config.focus)/lens.near*200),
+                    n->diopter(n*lens.near/200),n->{config.focus=n*lens.near/200;apply();});
+                s.action("Infinity",config.focus==0,()->{config.focus=0;apply();s.close();});
+            } else s.label("Manual focus unavailable on this camera.");
+        }
+        s.show();
+    }
+    private void manual(){
+        config.iso=lens.iso.clamp(config.iso);config.manual=true;config.locked=false;apply();
+    }
+    private void setGrade(Look look){
+        grade=look;if(camera!=null)camera.look(grade,intensity/100f);readouts();
+    }
+    private void looks(){
+        Sheet s=new Sheet("Color looks");
+        s.label("Applied to preview and saved video");
+        s.slider("Strength",100,intensity,n->n+"%",n->{intensity=n;if(camera!=null)camera.look(null,n/100f);});
+        String[] desc={"Original","Warm highlights","Cool shadows","Black and white","Soft contrast"};
+        for(int i=0;i<Look.NAMES.length;i++){
+            int pos=i;
+            s.action(Look.NAMES[i]+"     ·     "+desc[i],grade.name.equals(Look.NAMES[i]),()->{setGrade(Look.preset(pos));s.close();});
+        }
+        if(custom!=null)s.action("Custom",grade==custom,()->{setGrade(custom);s.close();});
+        s.action("Import 3D .cube file",false,()->{if(idle()){s.close();pick(OPEN_LOOK);}});
+        s.show();
+    }
+}
