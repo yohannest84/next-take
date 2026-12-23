@@ -13,6 +13,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** One job, invoked on the main looper. Only publish the complete file to Gallery. */
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 final class MovieExport {
     interface Listener {
         void progress(int percent);

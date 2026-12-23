@@ -37,6 +37,9 @@ class Camera {
     private ParcelFileDescriptor fd;
     private Surface output, screen;
     private int frames;
+    private boolean hasSound;
+    private long lastMeter;
+    volatile float audioPeak;
 
     Camera(Context context, Handler io, Lens lens, Size size, Events events) {
         app=context.getApplicationContext();
@@ -80,6 +83,8 @@ class Camera {
     private void repeat() throws CameraAccessException {
         CaptureRequest.Builder b=device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
         b.addTarget(gl.input); lens.apply(b,settings);
+        if(recorder!=null && lens.wbLock && settings.lockWbOnRecord && settings.wb==CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            b.set(CaptureRequest.CONTROL_AWB_LOCK,true);
         session.setRepeatingRequest(b.build(),null,io);
     }
     void apply(Lens.Settings value) {
@@ -88,6 +93,11 @@ class Camera {
             settings=value;
             try { if(session!=null) repeat(); }
             catch(Exception e) { Log.w("Next Take","Settings",e); ui.post(()->events.warning("The camera rejected that combination.")); }
+        });
+    }
+    void monitor(int mode,int threshold,boolean previewOnly,boolean mirror){
+        io.post(()->{
+            gl.assist=mode;gl.threshold=threshold/100f;gl.previewOnly=previewOnly;gl.mirrorVideo=mirror;
         });
     }
     void look(Look look,float strength) {
@@ -102,7 +112,13 @@ class Camera {
         try {
             boolean writing=recorder!=null && !paused;
             gl.frame(writing);
-            if(writing) frames++;
+            if(writing) {
+                frames++;
+                if(hasSound && SystemClock.uptimeMillis()-lastMeter>75){
+                    lastMeter=SystemClock.uptimeMillis();
+                    try{audioPeak=recorder.getMaxAmplitude()/32767f;}catch(IllegalStateException ignored){}
+                }
+            }
             if(!ready) {ready=true; ui.post(events::ready);}
         } catch(Exception e) {fail("Preview interrupted. Tap to retry.",e);}
     }
@@ -126,12 +142,14 @@ class Camera {
                 r.setOnInfoListener((source,what,extra)->{
                     if(recorder==source && what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) finish(true,"File limit reached.");
                 });
-                if(audio) r.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
+                hasSound=audio;
+                if(audio) r.setAudioSource(settings.audioSource);
                 r.setVideoSource(MediaRecorder.VideoSource.SURFACE);
                 r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-                r.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-                r.setVideoEncodingBitRate(size.getWidth()>=3840?55_000_000:size.getWidth()>=1920?18_000_000:8_000_000);
-                r.setVideoFrameRate(30);
+                r.setVideoEncoder(settings.hevc?MediaRecorder.VideoEncoder.HEVC:MediaRecorder.VideoEncoder.H264);
+                int mbps=settings.bitrate>0?settings.bitrate:(size.getWidth()>=3840?55:size.getWidth()>=1920?18:8)*(settings.fps>30?2:1);
+                r.setVideoEncodingBitRate(mbps*1_000_000);
+                r.setVideoFrameRate(settings.fps);
                 r.setVideoSize(size.getHeight(),size.getWidth());
                 if(audio) {
                     r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
@@ -144,6 +162,7 @@ class Camera {
                 gl.attach(output);
                 frames=0; paused=false;
                 r.start();
+                if(settings.lockWbOnRecord)repeat();
                 ui.post(events::started);
             } catch(Exception e) {
                 Log.e("Next Take","Start recording",e);
@@ -170,6 +189,8 @@ class Camera {
                 Log.e("Next Take","Finalize",e); save=false; error="Take couldn't be finalized. Try a longer take.";
             }
             recorder.release(); recorder=null;
+            audioPeak=0;
+            if(!closed && settings.lockWbOnRecord)try{repeat();}catch(Exception e){Log.w("Next Take","Restore white balance",e);}
         }
         if(output!=null) {output.release();output=null;}
         if(fd!=null) {try{fd.close();}catch(Exception ignored){} fd=null;}

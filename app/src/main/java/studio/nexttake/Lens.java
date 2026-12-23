@@ -21,6 +21,7 @@ final class Lens {
     final int rotation;
     final ArrayList<Size> sizes=new ArrayList<>();
     final TreeSet<Float> stops=new TreeSet<>();
+    private final StreamConfigurationMap streams;
     static boolean has(int[] list,int value) {
         if(list!=null) for(int i:list) if(i==value) return true;
         return false;
@@ -38,7 +39,7 @@ final class Lens {
         name=(front?"Front":"Rear")+(component==null && !info.getPhysicalCameraIds().isEmpty()?"  ·  Auto lens":
             (lengths!=null && lengths.length>0 ? String.format(Locale.US,"  ·  %.1f mm",lengths[0]):"  ·  "+id)
             +(component==null?"":"  ·  Fixed lens"));
-        StreamConfigurationMap map=optics.get(SCALER_STREAM_CONFIGURATION_MAP);
+        StreamConfigurationMap map=streams=optics.get(SCALER_STREAM_CONFIGURATION_MAP);
         if(map!=null && map.getOutputSizes(SurfaceTexture.class)!=null) {
             List<Size> supported=Arrays.asList(map.getOutputSizes(SurfaceTexture.class));
             for(int w:new int[]{1280,1920,3840}) {
@@ -87,7 +88,25 @@ final class Lens {
             }
         }
     }
+    Range<Integer> rate(int fps){
+        Range<Integer>[] options=info.get(CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+        Range<Integer> best=null;
+        if(options!=null)for(Range<Integer> r:options){
+            if(r.getUpper()==fps && (best==null || r.getLower()>best.getLower()))best=r;
+        }
+        return best;
+    }
+    boolean supports(Size size,int fps){
+        if(fps==30)return true;
+        return rate(fps)!=null && streams.getOutputMinFrameDuration(SurfaceTexture.class,size)<=1_020_000_000L/fps;
+    }
     static final class Settings implements Cloneable {
+        int fps=30, bitrate, audioSource=android.media.MediaRecorder.AudioSource.CAMCORDER, flicker=-1;
+        boolean hevc, silent, lockWbOnRecord;
+        float angle;
+        long exposure(){
+            return angle==0?1_000_000_000L/Math.max(shutter,fps):(long)(1_000_000_000.0*angle/360/fps);
+        }
         float zoom=1, focus=-1;
         boolean manual, locked, light, steady;
         int iso=200, shutter=60, ev, wb=CONTROL_AWB_MODE_AUTO;
@@ -99,12 +118,9 @@ final class Lens {
     }
     void apply(CaptureRequest.Builder b, Settings s) {
         b.set(CaptureRequest.CONTROL_MODE,CONTROL_MODE_AUTO);
-        Range<Integer>[] rates=info.get(CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
-        Range<Integer> best=null;
-        if(rates!=null) for(Range<Integer> r:rates) {
-            if(r.getUpper()==30 && (best==null || best.getLower()<r.getLower())) best=r;
-        }
+        Range<Integer> best=rate(s.fps);
         if(best!=null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,best);
+        if(s.flicker>=0)b.set(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,s.flicker);
         if(Build.VERSION.SDK_INT>=30 && info.get(CONTROL_ZOOM_RATIO_RANGE)!=null) {
             b.set(CaptureRequest.CONTROL_ZOOM_RATIO,Math.min(maxZoom,Math.max(minZoom,s.zoom)));
         } else if(s.zoom>1) {
@@ -115,8 +131,8 @@ final class Lens {
         if(s.manual && manual) {
             b.set(CaptureRequest.CONTROL_AE_MODE,CONTROL_AE_MODE_OFF);
             b.set(CaptureRequest.SENSOR_SENSITIVITY,iso.clamp(s.iso));
-            b.set(CaptureRequest.SENSOR_EXPOSURE_TIME,time.clamp(1_000_000_000L/s.shutter));
-            b.set(CaptureRequest.SENSOR_FRAME_DURATION,33_333_333L);
+            b.set(CaptureRequest.SENSOR_EXPOSURE_TIME,time.clamp(s.exposure()));
+            b.set(CaptureRequest.SENSOR_FRAME_DURATION,1_000_000_000L/s.fps);
         } else {
             b.set(CaptureRequest.CONTROL_AE_MODE,CONTROL_AE_MODE_ON);
             if(ev!=null) b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev.clamp(s.ev));

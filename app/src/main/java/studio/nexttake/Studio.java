@@ -37,7 +37,10 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private TextureView preview;
     private boolean live,ready,gridOn,compact;
     private FrameLayout root,stage,frame;
-    private View grid;
+    private Monitor grid;
+    private TextView format,assistButton,lensButton;
+    private int assist,threshold=95;
+    private boolean previewOnly,mirror;
     private LinearLayout card,zoomRow;
     private ScrollView reader;
     private TextView title,clock,lines,scene,indicator,feedback,back,next,notice,mini,changeType;
@@ -73,6 +76,10 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         font=prefs.getInt("font",24);shade=prefs.getInt("shade",64);rows=prefs.getInt("rows",5);
         center=prefs.getBoolean("center",false);delay=prefs.getInt("delay",0);
         gridOn=prefs.getBoolean("grid",false);
+        threshold=prefs.getInt("threshold",95);previewOnly=prefs.getBoolean("previewOnly",false);
+        mirror=prefs.getBoolean("mirror",false);
+        config.hevc=prefs.getBoolean("hevc",false);config.bitrate=prefs.getInt("mbps",0);
+        config.lockWbOnRecord=prefs.getBoolean("lockWb",false);
         project=prefs.getString("active","demo");
         raw=prefs.getString("script."+project,Script.SAMPLE);
         script=new Script(raw);
@@ -149,6 +156,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         camera=new Camera(this,io,lens,size,callbacks(token,meta));
         notice.setVisibility(View.VISIBLE);notice.setText("Opening camera…");refresh();
         camera.open(new Surface(preview.getSurfaceTexture()),config.copy(),grade,intensity/100f);
+        monitor();
     }
     Camera.Events callbacks(int token,Take meta){
         return new Camera.Events(){
@@ -185,10 +193,15 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         size=lens.sizes.get(0);
         int width=prefs.getInt("width."+lens.id,1920);
         for(Size s:lens.sizes)if(s.getWidth()==width)size=s;
+        int preferred=prefs.getInt("fps",30);
+        config.fps=lens.supports(size,preferred)?preferred:30;
     }
     private void changeLens(Lens l) {
         if(state!=State.IDLE)return;
-        disconnect();lens=l;config=new Lens.Settings();selectSize();
+        disconnect();lens=l;
+        Lens.Settings old=config;config=new Lens.Settings();
+        config.hevc=old.hevc;config.bitrate=old.bitrate;config.audioSource=old.audioSource;
+        config.silent=old.silent;config.lockWbOnRecord=old.lockWbOnRecord;selectSize();
         prefs.edit().putString("lens",l.id).apply();connect();
     }
     private void flip(){
@@ -218,17 +231,9 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         stage=new FrameLayout(this);stage.setBackgroundColor(0xff050708);add(stack,stage,FULL,0,1);
         frame=new FrameLayout(this);stage.addView(frame,new FrameLayout.LayoutParams(FULL,FULL,CENTER));
         preview=new TextureView(this);preview.setSurfaceTextureListener(this);frame.addView(preview);
-        grid=new View(this){
-            final Paint p=new Paint();
-            protected void onDraw(Canvas c){
-                p.setColor(0x62ffffff);p.setStrokeWidth(dp(1)*.6f);
-                for(int i=1;i<=2;i++){
-                    float x=getWidth()*i/3f,y=getHeight()*i/3f;
-                    c.drawLine(x,0,x,getHeight(),p);c.drawLine(0,y,getWidth(),y,p);
-                }
-            }
-        };
-        frame.addView(grid);grid.setVisibility(gridOn?View.VISIBLE:View.GONE);
+        grid=new Monitor(preview);grid.thirds=gridOn;
+        grid.histogram=prefs.getBoolean("histogram",false);grid.safe=prefs.getBoolean("safe",false);
+        frame.addView(grid);
         stage.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
             int w=Math.min(r-l,(b-t)*9/16),h=w*16/9;
             if(w>0 && (frame.getLayoutParams().width!=w || frame.getLayoutParams().height!=h)){
@@ -274,14 +279,24 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         LinearLayout tools=row();pad(tools,13,0);
         FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(FULL,dp(46),Gravity.BOTTOM);tp.bottomMargin=dp(10);stage.addView(tools,tp);
         Icon guide=new Icon("grid","Toggle thirds grid",()->{
-            gridOn=!gridOn;grid.setVisibility(gridOn?View.VISIBLE:View.GONE);prefs.edit().putBoolean("grid",gridOn).apply();
+            gridOn=!gridOn;grid.thirds=gridOn;grid.invalidate();prefs.edit().putBoolean("grid",gridOn).apply();
         });
         surface(guide,0xb0111518,24);add(tools,guide,44,44,0);
         zoomRow=row();zoomRow.setGravity(CENTER);add(tools,zoomRow,0,44,1);
         flip=new Icon("flip","Switch front and rear camera",this::flip);surface(flip,0xb0111518,24);add(tools,flip,44,44,0);
+        LinearLayout pro=row();pro.setGravity(CENTER);pad(pro,13,0);
+        lensButton=button("Lens",this::lenses);format=button("Format",this::formatOptions);
+        assistButton=button("Assist",this::assists);
+        for(TextView b:new TextView[]{lensButton,format,assistButton}){
+            b.setTextSize(12);pad(b,3,0);surface(b,0xd014191e,13);
+            if(b!=lensButton)gap(pro,6);
+            add(pro,b,0,40,b==format?1.65f:1);
+        }
+        FrameLayout.LayoutParams pr=new FrameLayout.LayoutParams(FULL,dp(40),Gravity.BOTTOM);
+        pr.bottomMargin=dp(64);stage.addView(pro,pr);
         feedback=text("",14,INK,true);pad(feedback,16,9);feedback.setBackground(shape(MINT,20));feedback.setVisibility(View.GONE);
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(FIT,FIT,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
-        fp.bottomMargin=dp(72);stage.addView(feedback,fp);
+        fp.bottomMargin=dp(110);stage.addView(feedback,fp);
         LinearLayout controls=row();pad(controls,5,0);controls.setBackgroundColor(PANEL);
         add(stack,controls,FULL,compact?52:62,0);
         for(int i=0;i<6;i++) {
@@ -301,7 +316,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         card.setBackground(shape((shade*255/100<<24)|0x090e13,19));
         lines.setTextSize(font);lines.setGravity(center?CENTER:Gravity.START);
         int height=stage.getHeight();
-        int max=Math.max(dp(42),height-dp(138));
+        int max=Math.max(dp(42),height-dp(190));
         if(!ready && height>0)max=Math.max(dp(38),height/2-dp(110));
         int h=Math.max(1,Math.min(rows,max/lines.getLineHeight()));
         int w=stage.getWidth()-dp(56);
@@ -331,12 +346,17 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         enabled(next,!busy || state==State.HOLD || state==State.LIVE);
         enabled(flip,!busy && lenses.size()>1);
         clock.setTextColor(busy?RED:MUTED);
-        if(!busy)clock.setText(mic()?"00:00":"MUTE");
+        if(!busy)clock.setText(mic() && !config.silent?"00:00":"MUTE");
+        grid.audio=state==State.LIVE && mic() && !config.silent?camera:null;grid.invalidate();
         if(state==State.HOLD)clock.setTextColor(MINT);
         card.getChildAt(2).invalidate();style();readouts();
     }
     private void readouts(){
-        String[] info={config.manual?""+config.iso:"Auto",config.manual?"1/"+config.shutter:"Auto",
+        if(size!=null)format.setText((size.getHeight()==2160?"4K":size.getHeight()+"p")+" · "+config.fps+" · "+(config.hevc?"HEVC":"AVC"));
+        lensButton.setText(lens!=null && lens.physical!=null?"Lens · fixed":"Lens");
+        assistButton.setText(new String[]{"Assist","Zebra","False color","Peaking"}[assist]);
+        assistButton.setTextColor(assist==0?WHITE:MINT);
+        String[] info={config.manual?""+config.iso:"Auto",config.manual?(config.angle>0?Math.round(config.angle)+"°":"1/"+config.shutter):"Auto",
             config.manual?"—":config.locked?"Lock":String.format(Locale.US,"%+.1f",lens==null?0f:config.ev*lens.step),
             wbName(config.wb),config.focus<0?(lens!=null && lens.near==0 && lens.af!=null && lens.af.length==1?"Fixed":"Auto"):diopter(config.focus),grade.name};
         for(int i=0;i<6;i++){
@@ -381,7 +401,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         if(!ready)return;
         if(state==State.COUNT){state=State.IDLE;main.removeCallbacksAndMessages(countToken);hide.run();refresh();}
         else if(state==State.IDLE) {
-            if(!mic()) {
+            if(!mic() && !config.silent) {
                 new AlertDialog.Builder(this).setTitle("Microphone off").setMessage("This take will have no sound.")
                     .setPositiveButton("Record silently",(d,w)->begin()).setNegativeButton("Permissions",(d,w)->permissions()).show();
             } else begin();
@@ -402,7 +422,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         pending.project=project;pending.index=index;
         String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(new Date());
         String file=String.format(Locale.US,"%s_S%02d_T%02d_%s",script.slug(),index+1,Takes.next(prefs,project,index),stamp);
-        state=State.START;refresh();camera.start(file,mic());
+        state=State.START;refresh();camera.start(file,mic() && !config.silent);
     }
     public boolean onKeyDown(int code,KeyEvent e){
         if(code==KeyEvent.KEYCODE_VOLUME_DOWN||code==KeyEvent.KEYCODE_VOLUME_UP) {
@@ -567,29 +587,114 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private void review(){
         if(idle())startActivityForResult(new Intent(this,Review.class).putExtra("project",project).putExtra("scene",index),13);
     }
+    private void monitor(){
+        if(camera!=null)camera.monitor(assist,threshold,previewOnly,mirror);
+        grid.invalidate();readouts();
+    }
+    private void assists(){
+        Sheet s=new Sheet("Monitor assists");
+        s.label("Guides and meters stay out of your video.");
+        String[] names={"Clean preview","Zebra stripes","False color","Focus peaking"};
+        for(int i=0;i<names.length;i++){
+            int mode=i;
+            s.action(names[i],assist==mode,()->{assist=mode;monitor();s.close();});
+        }
+        s.slider("Zebra threshold",40,threshold-60,n->(n+60)+"%",n->{
+            threshold=n+60;prefs.edit().putInt("threshold",threshold).apply();monitor();
+        });
+        s.label("False color marks deep shadows purple, midtones green and pink, and bright highlights yellow and red.");
+        s.action("Luma histogram",grid.histogram,()->{
+            grid.histogram=!grid.histogram;prefs.edit().putBoolean("histogram",grid.histogram).apply();grid.invalidate();s.close();
+        });
+        s.action("Vertical social safe area",grid.safe,()->{
+            grid.safe=!grid.safe;prefs.edit().putBoolean("safe",grid.safe).apply();grid.invalidate();s.close();
+        });
+        s.action("Rule of thirds",grid.thirds,()->{
+            grid.thirds=gridOn=!gridOn;prefs.edit().putBoolean("grid",gridOn).apply();grid.invalidate();s.close();
+        });
+        s.show();
+    }
+    private void formatOptions(){
+        if(!idle()||lens==null)return;
+        Sheet s=new Sheet("Recording format");
+        s.label("Resolution   ·   Vertical 9:16");
+        LinearLayout sizes=row();
+        for(Size choice:lens.sizes) {
+            String label=choice.getWidth()==3840?"4K":choice.getHeight()+"p";
+            Runnable choose=()->{
+                prefs.edit().putInt("width."+lens.id,choice.getWidth()).apply();
+                size=choice;
+                if(!lens.supports(choice,config.fps))config.fps=30;
+                config.shutter=Math.max(config.shutter,config.fps);
+                s.close();disconnect();connect();
+            };
+            add(sizes,size.equals(choice)?primary(label,choose):button(label,choose),0,46,1);gap(sizes,5);
+        }
+        s.box.addView(sizes);
+        s.label("Frame rate   ·   fps target");
+        LinearLayout rates=row();
+        for(int fps:new int[]{24,25,30,48,50,60}){
+            if(!lens.supports(size,fps))continue;
+            Runnable change=()->{
+                config.fps=fps;config.shutter=Math.max(config.shutter,fps);
+                prefs.edit().putInt("fps",fps).apply();apply();s.close();
+            };
+            add(rates,config.fps==fps?primary(""+fps,change):button(""+fps,change),0,46,1);gap(rates,5);
+        }
+        s.box.addView(rates);
+        s.label("Codec   ·   Original takes");
+        s.action("H.264   /   AVC",!config.hevc,()->codec(false,s));
+        s.action("H.265   /   HEVC",config.hevc,()->codec(true,s));
+        s.slider("Target bitrate",40,config.bitrate/5,n->n==0?"Auto":n*5+" Mb/s",n->{
+            config.bitrate=n*5;prefs.edit().putInt("mbps",config.bitrate).apply();
+        });
+        s.label("Microphone   ·   48 kHz AAC");
+        String[] sources={"Camera microphone","Default microphone","Voice recognition","Silent video"};
+        int[] inputs={android.media.MediaRecorder.AudioSource.CAMCORDER,android.media.MediaRecorder.AudioSource.MIC,
+            android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION,-1};
+        for(int j=0;j<inputs.length;j++){
+            int source=inputs[j];
+            s.action(sources[j],config.silent?source<0:source==config.audioSource,()->{
+                config.silent=source<0;if(!config.silent)config.audioSource=source;
+                s.close();refresh();
+            });
+        }
+        if(lens.wbLock)s.action("Lock auto WB when recording",config.lockWbOnRecord,()->{
+            config.lockWbOnRecord=!config.lockWbOnRecord;
+            prefs.edit().putBoolean("lockWb",config.lockWbOnRecord).apply();s.close();
+        });
+        s.action("Mirror front camera in saved video",mirror,()->{
+            mirror=!mirror;prefs.edit().putBoolean("mirror",mirror).apply();monitor();s.close();
+        });
+        s.label("Anti-flicker   ·   Auto exposure");
+        int[] options=lens.info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES);
+        for(int n=0;n<=3;n++)if(Lens.has(options,n)){
+            int value=n;
+            s.action(new String[]{"Off","50 Hz","60 Hz","Auto"}[n],config.flicker==n,()->{
+                config.flicker=value;apply();s.close();
+            });
+        }
+        s.label("Available rates depend on the camera. Reduce frame rate, resolution or bitrate if the encoder rejects a combination.");
+        s.show();
+    }
+    private void codec(boolean hevc,Sheet sheet){
+        config.hevc=hevc;prefs.edit().putBoolean("hevc",hevc).apply();readouts();sheet.close();
+    }
     private void settings(){
         Sheet s=new Sheet("Camera settings");
         if(lens!=null) {
             s.action(lens.name+"    ·    "+Lens.ratio(config.zoom),false,()->{s.close();lenses();});
-            s.label("Portrait video   ·   30 fps target   ·   H.264");
-            LinearLayout r=row();
-            for(Size choice:lens.sizes) {
-                String label=choice.getWidth()==3840?"4K":choice.getHeight()+"p";
-                Runnable choose=()->{if(idle()){
-                    prefs.edit().putInt("width."+lens.id,choice.getWidth()).apply();size=choice;s.close();disconnect();connect();
-                }};
-                add(r,size.equals(choice)?primary(label,choose):button(label,choose),0,46,1);gap(r,5);
-            }
-            s.box.addView(r);gap(s.box,10);
+            s.action("Recording format & audio",false,()->{s.close();formatOptions();});
+            s.action("Monitor & exposure guides",false,()->{s.close();assists();});
             if(lens.torch)s.action("Torch    "+(config.light?"On":"Off"),config.light,()->{config.light=!config.light;apply();s.close();});
             if(lens.stabilized)s.action("Video stabilization    "+(config.steady?"On":"Off"),config.steady,()->{config.steady=!config.steady;apply();s.close();});
-            s.action("Reset camera and color",false,()->{config=new Lens.Settings();intensity=100;setGrade(Look.preset(0));apply();s.close();});
+            s.action("Reset camera and color",false,()->{config=new Lens.Settings();prefs.edit().remove("fps").remove("hevc").remove("mbps").remove("lockWb").apply();intensity=100;setGrade(Look.preset(0));apply();s.close();});
         }
         s.slider("Countdown",10,delay,n->n==0?"Off":n+" s",n->{delay=n;prefs.edit().putInt("delay",delay).apply();});
         s.action("Teleprompter",false,()->{s.close();type();});
         s.label("Volume up starts or stops a take. Volume down advances the cue. Pause and Next keep scenes in one file under the starting scene.");
         if(!mic() || !granted(Manifest.permission.CAMERA))s.action("Manage permissions",false,()->{s.close();permissions();});
-        s.label("Next Take   /   1.0.1");
+        s.label("Next Take   /   1.1");
         s.show();
     }
     private void lenses(){
@@ -639,9 +744,17 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                         config.iso=v;manual();s.close();
                     });
                 } else {
-                    for(int v:new int[]{30,40,48,50,60,80,100,120,125,160,200,240,250,320,400,500,800,1000,2000,4000,8000})
-                        if(lens.time.contains(1_000_000_000L/v))s.action("1/"+v+" s",config.manual&&config.shutter==v,()->{
-                            config.shutter=v;manual();s.close();
+                    s.label("Shutter angle   ·   Follows frame rate");
+                    for(int degrees:new int[]{360,270,180,144,90,45}){
+                        if(lens.time.contains((long)(1_000_000_000.0*degrees/360/config.fps)))
+                            s.action(degrees+"°    ·    1/"+Math.round(config.fps*360f/degrees)+" s",config.manual&&config.angle==degrees,()->{
+                                config.angle=degrees;manual();s.close();
+                            });
+                    }
+                    s.label("Fixed shutter speed");
+                    for(int v:new int[]{24,25,30,40,48,50,60,80,100,120,125,160,200,240,250,320,400,500,800,1000,2000,4000,8000})
+                        if(v>=config.fps && lens.time.contains(1_000_000_000L/v))s.action("1/"+v+" s",config.manual&&config.angle==0&&config.shutter==v,()->{
+                            config.shutter=v;config.angle=0;manual();s.close();
                         });
                 }
             }
@@ -693,7 +806,9 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     }
     private void looks(){
         Sheet s=new Sheet("Color looks");
-        s.label("Applied to preview and saved video");
+        s.action(previewOnly?"Preview only   ·   Tap to bake into video":"Baked into video   ·   Tap for preview only",false,()->{
+            previewOnly=!previewOnly;prefs.edit().putBoolean("previewOnly",previewOnly).apply();monitor();s.close();looks();
+        });
         s.slider("Strength",100,intensity,n->n+"%",n->{intensity=n;if(camera!=null)camera.look(null,n/100f);});
         String[] desc={"Original","Warm highlights","Cool shadows","Black and white","Soft contrast"};
         for(int i=0;i<Look.NAMES.length;i++){

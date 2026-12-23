@@ -21,6 +21,10 @@ final class Pipeline {
     private int matrixLoc, turnLoc, mirrorLoc, mixLoc;
     private boolean selfie;
     float amount=1;
+    int assist;
+    float threshold=.95f;
+    boolean previewOnly,mirrorVideo;
+    private int aidLoc,thresholdLoc;
 
     private static final String VERT = """
         attribute vec2 p;
@@ -40,11 +44,14 @@ final class Pipeline {
         """;
     private static final String FRAG = """
         #extension GL_OES_EGL_image_external : require
+        #extension GL_OES_standard_derivatives : enable
         precision highp float;
         uniform highp samplerExternalOES frame;
         uniform highp sampler2D cube;
         uniform vec3 lowBound, highBound;
         uniform float sizeLut, tiles, strength;
+        uniform int assist;
+        uniform float threshold;
         varying highp vec2 uv;
         vec3 slice(float b, vec2 rg) {
             vec2 origin = vec2(mod(b,tiles),floor(b/tiles));
@@ -54,7 +61,18 @@ final class Pipeline {
             vec3 c = texture2D(frame, uv).rgb;
             vec3 t = clamp((c - lowBound)/(highBound - lowBound),0.0,1.0)*(sizeLut-1.0);
             vec3 grade = mix(slice(floor(t.b),t.rg),slice(ceil(t.b),t.rg),fract(t.b));
-            gl_FragColor = vec4(mix(c,grade,strength),1.0);
+            vec3 outColor=mix(c,grade,strength);
+            float y=dot(c,vec3(.2126,.7152,.0722));
+            float edge=length(vec2(dFdx(y),dFdy(y)));
+            if(assist==1 && y>=threshold){
+                outColor=vec3(step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)/20.0)));
+            }else if(assist==2){
+                outColor=y<.03?vec3(.47,.10,.82):y<.1?vec3(.12,.3,.95):
+                    y>.96?vec3(1.,.1,.07):y>.87?vec3(1.,.94,.1):
+                    y>.55 && y<.65?vec3(1.,.55,.75):
+                    y>.38 && y<.45?vec3(.1,.85,.34):vec3(y);
+            }else if(assist==3 && edge>.08)outColor=vec3(.15,1.,.39);
+            gl_FragColor = vec4(outColor,1.0);
         }
         """;
     static void check(boolean ok) {
@@ -107,6 +125,7 @@ final class Pipeline {
         glEnableVertexAttribArray(position);
         glVertexAttribPointer(position,2,GL_FLOAT,false,0,0);
         matrixLoc=loc("producer"); turnLoc=loc("turn"); mirrorLoc=loc("mirror"); mixLoc=loc("strength");
+        aidLoc=loc("assist"); thresholdLoc=loc("threshold");
         glUniform1i(loc("frame"),0); glUniform1i(loc("cube"),1);
         glGenTextures(2,textures,0);
         glActiveTexture(GL_TEXTURE0);
@@ -171,10 +190,9 @@ final class Pipeline {
             logged=true;
         }
         glUniform1i(turnLoc,turn);
-        glUniform1f(mixLoc,amount);
         if(recording && movie!=null) {
             bind(movie);
-            render(movie,unmirror);
+            render(movie,selfie && mirrorVideo?-unmirror:unmirror);
         }
         bind(screen);
         render(screen,selfie?-unmirror:unmirror);
@@ -184,6 +202,9 @@ final class Pipeline {
         eglQuerySurface(display,dest,EGL_WIDTH,dims,0);
         eglQuerySurface(display,dest,EGL_HEIGHT,dims,1);
         glViewport(0,0,dims[0],dims[1]);
+        glUniform1i(aidLoc,dest==movie?0:assist);
+        glUniform1f(thresholdLoc,threshold);
+        glUniform1f(mixLoc,dest==movie && previewOnly?0:amount);
         glUniform1f(mirrorLoc,mirror);
         glDrawArrays(GL_TRIANGLES,0,3);
         if(dest==movie) EGLExt.eglPresentationTimeANDROID(display,movie,System.nanoTime());

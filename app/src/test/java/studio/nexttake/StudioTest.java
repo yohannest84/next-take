@@ -42,6 +42,30 @@ public class StudioTest {
             out.compress(Bitmap.CompressFormat.PNG,100,stream);
         }
     }
+    @Test public void reviewActions() throws Exception {
+        var prefs=RuntimeEnvironment.getApplication().getSharedPreferences("studio",0);
+        Takes.save(prefs,"demo",0,Uri.parse("content://media/1"));
+        Takes.save(prefs,"demo",0,Uri.parse("content://media/2"));
+        Takes.save(prefs,"demo",1,Uri.parse("content://media/3"));
+        try(var controller=Robolectric.buildActivity(Review.class).setup()){
+            Review review=controller.get();
+            View root=review.findViewById(android.R.id.content);
+            render(root,"review");
+            click(root,"2 takes");
+            click(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Use take 1");
+            assertEquals(1,review.takes.pick(0).number);
+            click(root,"Skip");
+            assertEquals(1,review.takes.cut().size());
+            click(root,"Export full video");
+            assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Export   1080p   ·   Full HD"));
+            ShadowDialog.getLatestDialog().dismiss();
+            click(root,"Delete");
+            assertEquals(2,review.takes.all(0).size());
+            ShadowDialog.getLatestDialog().dismiss();
+            click(root,"Retake");
+            assertEquals(0,Shadows.shadowOf(review).getResultIntent().getIntExtra("scene",-1));
+        }
+    }
     @Test public void takeWorkflow() throws Exception{
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         try(var activity=Robolectric.buildActivity(Studio.class).setup()){

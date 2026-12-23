@@ -15,6 +15,7 @@ import androidx.media3.ui.PlayerView;
 import java.util.*;
 import java.util.concurrent.*;
 
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class Review extends Widgets {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final android.util.LruCache<String,Bitmap> images=new android.util.LruCache<>(20);
@@ -125,6 +126,11 @@ public final class Review extends Widgets {
             gap(actions,6);
             TextView del=button("Delete",()->confirmDelete(clip,null));del.setTextColor(0xffff8d88);
             pad(del,2,0);add(actions,del,0,45,1);
+        }
+        for(int j=0;j<actions.getChildCount();j++){
+            if(actions.getChildAt(j) instanceof TextView b){
+                b.setSingleLine(false);b.setMaxLines(1);b.setTextSize(13);pad(b,3,0);
+            }
         }
         box.addView(actions);outer.addView(box);return outer;
     }
