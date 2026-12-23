@@ -14,8 +14,8 @@ final class Lens {
     final boolean front, manual, lockable, torch, stabilized;
     final float near, minZoom, maxZoom, step;
     final Range<Integer> iso, ev;
-    final Range<Integer> kelvin;
-    final boolean wbLock, tint;
+    final WhiteBalance balance;
+    final boolean wbLock;
     final Range<Long> time;
     final int[] wb, af;
     final int rotation;
@@ -65,11 +65,13 @@ final class Lens {
         near=focus==null || !has(af,CONTROL_AF_MODE_OFF)?0:focus;
         wb=info.get(CONTROL_AWB_AVAILABLE_MODES);
         wbLock=Boolean.TRUE.equals(info.get(CONTROL_AWB_LOCK_AVAILABLE));
-        kelvin=Build.VERSION.SDK_INT>=36 && has(wb,CONTROL_AWB_MODE_OFF)
+        Range<Integer> kelvin=Build.VERSION.SDK_INT>=36 && has(wb,CONTROL_AWB_MODE_OFF)
+            && has(info.get(COLOR_CORRECTION_AVAILABLE_MODES),COLOR_CORRECTION_MODE_CCT)
             && info.getAvailableCaptureRequestKeys().contains(CaptureRequest.COLOR_CORRECTION_COLOR_TEMPERATURE)
             ?info.get(COLOR_CORRECTION_COLOR_TEMPERATURE_RANGE):null;
-        tint=Build.VERSION.SDK_INT>=36 && kelvin!=null
+        boolean tint=Build.VERSION.SDK_INT>=36 && kelvin!=null
             && info.getAvailableCaptureRequestKeys().contains(CaptureRequest.COLOR_CORRECTION_COLOR_TINT);
+        balance=kelvin==null?WhiteBalance.rendered(wb):WhiteBalance.sensor(kelvin.getLower(),kelvin.getUpper(),tint);
         Range<Float> zoom=Build.VERSION.SDK_INT>=30?info.get(CONTROL_ZOOM_RATIO_RANGE):null;
         Float max=info.get(SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
         minZoom=component!=null || zoom==null?1f:zoom.getLower();
@@ -110,7 +112,7 @@ final class Lens {
         float zoom=1, focus=-1;
         boolean manual, locked, light, steady;
         int iso=200, shutter=60, ev, wb=CONTROL_AWB_MODE_AUTO;
-        int temp=5000, tint;
+        int temp=5500, tint;
         boolean freeze;
         Settings copy() {
             try {return (Settings)clone();} catch(CloneNotSupportedException e) {throw new AssertionError(e);}
@@ -138,12 +140,14 @@ final class Lens {
             if(ev!=null) b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev.clamp(s.ev));
             if(lockable) b.set(CaptureRequest.CONTROL_AE_LOCK,s.locked);
         }
-        if(has(wb,s.wb)) b.set(CaptureRequest.CONTROL_AWB_MODE,s.wb);
-        if(wbLock)b.set(CaptureRequest.CONTROL_AWB_LOCK,s.freeze && s.wb==CONTROL_AWB_MODE_AUTO);
-        if(Build.VERSION.SDK_INT>=36 && s.wb==CONTROL_AWB_MODE_OFF && kelvin!=null){
+        boolean manualWb=s.wb==CONTROL_AWB_MODE_OFF;
+        int mode=manualWb?balance.manualMode:CONTROL_AWB_MODE_AUTO;
+        if(has(wb,mode)) b.set(CaptureRequest.CONTROL_AWB_MODE,mode);
+        if(wbLock)b.set(CaptureRequest.CONTROL_AWB_LOCK,mode==CONTROL_AWB_MODE_AUTO && (manualWb || s.freeze));
+        if(Build.VERSION.SDK_INT>=36 && manualWb && balance.nativeCct()){
             b.set(CaptureRequest.COLOR_CORRECTION_MODE,COLOR_CORRECTION_MODE_CCT);
-            b.set(CaptureRequest.COLOR_CORRECTION_COLOR_TEMPERATURE,kelvin.clamp(s.temp));
-            if(tint)b.set(CaptureRequest.COLOR_CORRECTION_COLOR_TINT,s.tint);
+            b.set(CaptureRequest.COLOR_CORRECTION_COLOR_TEMPERATURE,balance.kelvin(balance.index(s.temp)));
+            if(balance.nativeTint)b.set(CaptureRequest.COLOR_CORRECTION_COLOR_TINT,s.tint);
         }
         if(s.focus>=0 && near>0) {
             b.set(CaptureRequest.CONTROL_AF_MODE,CONTROL_AF_MODE_OFF);

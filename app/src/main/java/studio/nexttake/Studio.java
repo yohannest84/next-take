@@ -212,6 +212,9 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         if(state!=State.IDLE)return;
         disconnect();lens=l;
         Lens.Settings old=config;config=new Lens.Settings();
+        if(old.wb==CONTROL_AWB_MODE_OFF){
+            config.wb=old.wb;config.temp=l.balance.kelvin(l.balance.index(old.temp));config.tint=old.tint;
+        }
         config.hevc=old.hevc;config.bitrate=old.bitrate;config.audioSource=old.audioSource;
         config.silent=old.silent;config.lockWbOnRecord=old.lockWbOnRecord;selectSize();
         prefs.edit().putString("lens",l.id).apply();connect();
@@ -780,21 +783,36 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         s.show();
     }
     private String wbName(int mode){
-        if(mode==CONTROL_AWB_MODE_OFF)return config.temp+"K";
-        if(config.freeze)return "Lock";
-        return presetName(mode);
+        return mode==CONTROL_AWB_MODE_OFF?config.temp+"K":config.freeze?"Lock":"Auto";
     }
-    private String presetName(int mode){
-        return switch(mode){
-            case CONTROL_AWB_MODE_INCANDESCENT -> "Tungsten";
-            case CONTROL_AWB_MODE_FLUORESCENT -> "Fluor.";
-            case CONTROL_AWB_MODE_WARM_FLUORESCENT -> "Warm";
-            case CONTROL_AWB_MODE_DAYLIGHT -> "Day";
-            case CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> "Cloud";
-            case CONTROL_AWB_MODE_TWILIGHT -> "Dusk";
-            case CONTROL_AWB_MODE_SHADE -> "Shade";
-            default -> "Auto";
-        };
+    private void setBalance(int kelvin,int tint){
+        config.temp=kelvin;config.tint=tint;config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;
+        if(camera!=null)camera.apply(config.copy(),true);
+        values[3].setText(wbName(config.wb));values[3].setTextColor(ZINC);
+    }
+    Scrub.Scale balanceDial(WhiteBalance range,boolean side){
+        int at=range.index(config.temp);
+        if(side)return new Scrub.Scale("Tint",-50,50,config.tint,3,n->String.format(Locale.US,"%+d",n),
+            n->setBalance(range.kelvin(at),n));
+        return new Scrub.Scale("White balance",0,range.steps,at,.7f,n->range.kelvin(n)+" K",
+            n->setBalance(range.kelvin(n),config.tint));
+    }
+    void balanceSheet(Sheet s,WhiteBalance range,boolean canLock){
+        Scrub.Scale temp=balanceDial(range,false);
+        TextView lock=canLock && config.wb==CONTROL_AWB_MODE_AUTO?
+            s.action(Glyph.LOCK,config.freeze?"Unlock auto white balance":"Lock auto white balance",false,()->{
+                config.freeze=!config.freeze;apply();s.close();
+            }):null;
+        s.slider("Temperature",temp.max,temp.value,temp.format,n->{if(lock!=null && lock.isEnabled())enabled(lock,false);temp.update.accept(n);});
+        s.slider("Tint",100,config.tint+50,n->String.format(Locale.US,"%+d",n-50),
+            n->{if(lock!=null && lock.isEnabled())enabled(lock,false);setBalance(range.kelvin(range.index(config.temp)),n-50);});
+        s.label(range.nativeCct()?"Camera Kelvin control":"Approximate Kelvin · applied to preview and recording");
+        s.action(Glyph.RESET,"Auto white balance",false,()->{
+            resetBalance();apply();s.close();
+        });
+    }
+    private void resetBalance(){
+        config.wb=CONTROL_AWB_MODE_AUTO;config.freeze=false;config.temp=5500;config.tint=0;
     }
     private String diopter(float f){return f==0?"∞":String.format(Locale.US,"%.1f D",f);}
     private Scrub.Scale options(String title,List<Integer> steps,int current,java.util.function.IntFunction<String> format,
@@ -847,23 +865,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                     config.manual=false;config.locked=false;config.ev=n;apply();
                 });
         }
-        if(tab==3){
-            if(lens.kelvin!=null){
-                if(side && lens.tint)return new Scrub.Scale("Tint",-50,50,config.tint,3,n->String.format(Locale.US,"%+d",n),n->{
-                    config.tint=n;config.temp=lens.kelvin.clamp(config.temp);config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();
-                });
-                int min=lens.kelvin.getLower(),max=lens.kelvin.getUpper();
-                int at=lens.kelvin.clamp(config.temp);
-                return new Scrub.Scale("White balance",0,(max-min+49)/50,Math.round((at-min)/50f),3,
-                    n->Math.min(max,min+n*50)+" K",n->{
-                        config.temp=Math.min(max,min+n*50);config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();
-                    });
-            }
-            List<Integer> modes=new ArrayList<>();
-            for(int mode:new int[]{1,2,4,3,5,6,8,7})if(Lens.has(lens.wb,mode))modes.add(mode);
-            if(modes.size()<2)return Scrub.Scale.message("Only auto WB available");
-            return options("WB",modes,config.wb,this::presetName,n->{config.wb=n;config.freeze=false;});
-        }
+        if(tab==3)return balanceDial(lens.balance,side);
         if(lens.near<=0)return Scrub.Scale.message("Fixed focus");
         if(focusMove!=null)focusMove.cancel();
         float start=config.focus>=0?config.focus:Math.max(0,camera.measuredFocus);
@@ -877,7 +879,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
             case 0,1,2 -> {
                 config.manual=false;config.ev=0;config.locked=false;config.angle=0;flash("Auto exposure");
             }
-            case 3 -> {config.wb=CONTROL_AWB_MODE_AUTO;config.freeze=false;flash("Auto white balance");}
+            case 3 -> {resetBalance();flash("Auto white balance");}
             case 4 -> {if(focusMove!=null)focusMove.cancel();config.focus=-1;flash("Camera focus");}
         }
         apply();
@@ -975,22 +977,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                     n->{config.manual=false;config.locked=false;config.ev=low+n;apply();});
             }else s.label("Exposure compensation unavailable.");
         } else if(tab==3){
-            if(lens.wbLock && config.wb==CONTROL_AWB_MODE_AUTO)
-                s.action(config.freeze?"Unlock white balance":"Lock auto white balance",config.freeze,()->{
-                    config.freeze=!config.freeze;apply();s.close();
-                });
-            if(lens.kelvin!=null){
-                int min=lens.kelvin.getLower(),max=lens.kelvin.getUpper();
-                s.slider("Temperature",(max-min)/25,(lens.kelvin.clamp(config.temp)-min)/25,n->(min+n*25)+" K",
-                    n->{config.temp=min+n*25;config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();});
-                if(lens.tint)s.slider("Tint",100,config.tint+50,n->String.valueOf(n-50),
-                    n->{config.tint=n-50;config.temp=lens.kelvin.clamp(config.temp);config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();});
-            }
-            for(int i=1;i<=8;i++)if(Lens.has(lens.wb,i)){
-                int value=i;
-                s.action(new String[]{"","Auto","Incandescent","Fluorescent","Warm fluorescent","Daylight","Cloudy","Twilight","Shade"}[i],
-                    config.wb==i && !config.freeze,()->{config.wb=value;config.freeze=false;apply();s.close();});
-            }
+            balanceSheet(s,lens.balance,lens.wbLock);
         }else{
             boolean continuous=Lens.has(lens.af,CONTROL_AF_MODE_CONTINUOUS_VIDEO)||Lens.has(lens.af,CONTROL_AF_MODE_CONTINUOUS_PICTURE);
             s.action(continuous?"Continuous autofocus":"Camera default",config.focus<0,()->{config.focus=-1;apply();s.close();});

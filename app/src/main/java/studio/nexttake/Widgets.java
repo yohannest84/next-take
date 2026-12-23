@@ -148,14 +148,14 @@ abstract class Widgets extends Activity {
         void action(String name,boolean selected,Runnable run) {
             action(selected?Glyph.CHECK:null,name,selected,run);
         }
-        void action(Glyph glyph,String name,boolean selected,Runnable run){
+        TextView action(Glyph glyph,String name,boolean selected,Runnable run){
             TextView b=button(name,run);b.setGravity(Gravity.CENTER_VERTICAL);
             pad(b,13,0);surface(b,selected?0xff35435a:DIM,9);b.setTextColor(selected?ZINC:WHITE);
             if(glyph!=null){
                 b.setCompoundDrawablePadding(dp(12));
                 b.setCompoundDrawables(glyph.drawable(b,dp(19)),null,null,null);
             }
-            add(box,b,FULL,48,0);gap(box,5);
+            add(box,b,FULL,48,0);gap(box,5);return b;
         }
         void slider(String label,int max,int pos,IntFunction<String> format,IntConsumer change) {
             TextView v=text(label+"    "+format.apply(pos),15,WHITE,true);add(box,v,FULL,34,0);

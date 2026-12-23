@@ -69,6 +69,7 @@ class Camera {
             try {
                 gl.open(target,size.getWidth(),size.getHeight(),lens.rotation,lens.front,look,this::frame);
                 gl.amount=amount;
+                lens.balance.gains(settings,gl.wbGain);
                 app.getSystemService(CameraManager.class).openCamera(lens.deviceId,new CameraDevice.StateCallback(){
                     public void onOpened(CameraDevice d) {
                         if(closed) { d.close(); return; }
@@ -135,10 +136,16 @@ class Camera {
             },3500);
         });
     }
-    void apply(Lens.Settings value) {
+    void apply(Lens.Settings value) { apply(value,false); }
+    void apply(Lens.Settings value,boolean balanceOnly) {
         io.post(()->{
             if(closed) return;
+            // Once the camera is on a fixed reference, only the shader changes during a drag.
+            boolean shaderOnly=balanceOnly && !lens.balance.nativeCct()
+                && settings.wb==CaptureRequest.CONTROL_AWB_MODE_OFF && value.wb==settings.wb;
             settings=value;
+            lens.balance.gains(settings,gl.wbGain);
+            if(shaderOnly)return;
             try { if(session!=null) repeat(); }
             catch(Exception e) { Log.w("Next Take","Settings",e); ui.post(()->events.warning("The camera rejected that combination.")); }
         });

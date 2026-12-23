@@ -24,7 +24,8 @@ final class Pipeline {
     int assist;
     float threshold=.95f;
     boolean previewOnly,mirrorVideo;
-    private int aidLoc,thresholdLoc;
+    private int aidLoc,thresholdLoc,balanceLoc;
+    final float[] wbGain={1,1,1};
 
     private static final String VERT = """
         attribute vec2 p;
@@ -48,7 +49,7 @@ final class Pipeline {
         precision highp float;
         uniform highp samplerExternalOES frame;
         uniform highp sampler2D cube;
-        uniform vec3 lowBound, highBound;
+        uniform vec3 lowBound, highBound, wbGain;
         uniform float sizeLut, tiles, strength;
         uniform int assist;
         uniform float threshold;
@@ -58,7 +59,7 @@ final class Pipeline {
             return texture2D(cube,(origin+(rg+0.5)/sizeLut)/tiles).rgb;
         }
         void main() {
-            vec3 c = texture2D(frame, uv).rgb;
+            vec3 c = clamp(texture2D(frame, uv).rgb * wbGain,0.0,1.0);
             vec3 t = clamp((c - lowBound)/(highBound - lowBound),0.0,1.0)*(sizeLut-1.0);
             vec3 grade = mix(slice(floor(t.b),t.rg),slice(ceil(t.b),t.rg),fract(t.b));
             vec3 outColor=mix(c,grade,strength);
@@ -125,7 +126,7 @@ final class Pipeline {
         glEnableVertexAttribArray(position);
         glVertexAttribPointer(position,2,GL_FLOAT,false,0,0);
         matrixLoc=loc("producer"); turnLoc=loc("turn"); mirrorLoc=loc("mirror"); mixLoc=loc("strength");
-        aidLoc=loc("assist"); thresholdLoc=loc("threshold");
+        balanceLoc=loc("wbGain"); aidLoc=loc("assist"); thresholdLoc=loc("threshold");
         glUniform1i(loc("frame"),0); glUniform1i(loc("cube"),1);
         glGenTextures(2,textures,0);
         glActiveTexture(GL_TEXTURE0);
@@ -190,6 +191,7 @@ final class Pipeline {
             logged=true;
         }
         glUniform1i(turnLoc,turn);
+        glUniform3fv(balanceLoc,1,wbGain,0);
         if(recording && movie!=null) {
             bind(movie);
             render(movie,selfie && mirrorVideo?-unmirror:unmirror);
