@@ -172,10 +172,10 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 refresh();
             }
             public void finished(Uri uri,String error){
-                if(uri!=null)saveTake(uri,meta.project,meta.index,meta.title);
+                if(uri!=null)Takes.save(prefs,meta.project,meta.index,uri);
                 if(valid()){
                     main.removeCallbacks(tick);state=State.IDLE;elapsed=0;refresh();
-                    if(uri!=null) {reader.scrollTo(0,0);flash("Saved   ·   Scene "+(meta.index+1)+"   /   Take "+count(meta.project,meta.index));}
+                    if(uri!=null) {reader.scrollTo(0,0);flash("Saved   ·   Scene "+(meta.index+1)+"   /   Take "+(Takes.next(prefs,meta.project,meta.index)-1));}
                 }
                 if(!isDestroyed() && error!=null)toast(error);
             }
@@ -212,7 +212,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         title=text("",16,WHITE,true);single(title);title.setOnClickListener(v->scripts());add(header,title,0,44,1);
         clock=text("00:00",14,MUTED,true);clock.setTypeface(Typeface.MONOSPACE);
         clock.setGravity(CENTER);add(header,clock,68,44,0);
-        add(header,new Icon("takes","Takes",this::takes),42,44,0);
+        TextView review=button("Review",this::review);review.setTextColor(MINT);
+        pad(review,4,0);add(header,review,74,40,0);
         add(header,new Icon("tune","Camera settings",this::settings),42,44,0);
         stage=new FrameLayout(this);stage.setBackgroundColor(0xff050708);add(stack,stage,FULL,0,1);
         frame=new FrameLayout(this);stage.addView(frame,new FrameLayout.LayoutParams(FULL,FULL,CENTER));
@@ -326,7 +327,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         back.setText(recording?(state==State.HOLD?"Resume":"Pause"):"‹  Prev");
         enabled(back,recording || (!busy && index>0));
         boolean last=index==script.scenes.size()-1;
-        next.setText(last?"Scenes":"Next  ›");next.setTextColor(MINT);
+        next.setText(last?busy?"Scenes":"Review":"Next  ›");next.setTextColor(MINT);
         enabled(next,!busy || state==State.HOLD || state==State.LIVE);
         enabled(flip,!busy && lenses.size()>1);
         clock.setTextColor(busy?RED:MUTED);
@@ -372,9 +373,9 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     }
     private void next(){
         if(index+1<script.scenes.size()){index++;showScene();}
-        else scenes();
+        else if(state==State.IDLE)review();else scenes();
     }
-    static class Take {String project,title;int index;}
+    static class Take {String project;int index;}
     private Take pending;
     private void record(){
         if(!ready)return;
@@ -398,9 +399,9 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
             main.postDelayed(()->countdown(left-1),countToken,1000);return;
         }
         hide.run();
-        pending.project=project;pending.index=index;pending.title=script.title;
+        pending.project=project;pending.index=index;
         String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(new Date());
-        String file=String.format(Locale.US,"%s_S%02d_T%02d_%s",script.slug(),index+1,count(project,index)+1,stamp);
+        String file=String.format(Locale.US,"%s_S%02d_T%02d_%s",script.slug(),index+1,Takes.next(prefs,project,index),stamp);
         state=State.START;refresh();camera.start(file,mic());
     }
     public boolean onKeyDown(int code,KeyEvent e){
@@ -439,6 +440,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 index=pos;showScene();s.close();
             });
         }
+        if(state==State.IDLE)s.action("Review scenes",true,()->{s.close();review();});
         if(state==State.IDLE)s.action("Open scripts",false,()->{s.close();scripts();});
         s.show();
     }
@@ -515,6 +517,12 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     }
     protected void onActivityResult(int code,int result,Intent intent){
         super.onActivityResult(code,result,intent);
+        if(code==13){
+            if(result==RESULT_OK && intent!=null){
+                index=intent.getIntExtra("scene",index);card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);
+            }
+            showScene();return;
+        }
         if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
         readDocument(code,intent.getData(),false);
     }
@@ -556,34 +564,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     }
     private int count(String id,int num){return prefs.getInt("count."+id+"."+num,0);}
     private int countAll(String id){return prefs.getInt("total."+id,0);}
-    private void saveTake(Uri uri,String id,int num,String t){
-        int n=count(id,num)+1;
-        String key="take."+System.currentTimeMillis();
-        prefs.edit().putInt("count."+id+"."+num,n).putInt("total."+id,countAll(id)+1)
-            .putString(key,uri.toString()).putString("label."+key,"S"+(num+1)+"   /   Take "+n+"     "+t)
-            .putString("id."+key,id).apply();
-    }
-    private void takes(){
-        if(!idle())return;
-        Sheet s=new Sheet("Takes");
-        ArrayList<String> keys=new ArrayList<>();
-        for(String key:prefs.getAll().keySet()) if(key.startsWith("take."))keys.add(key);
-        keys.sort(Collections.reverseOrder());
-        s.label(keys.isEmpty()?"Record your first scene. Clips will appear here and in Movies/NextTake.":"Saved to Movies/NextTake   ·   Tap to play");
-        for(String key:keys){
-            Uri uri=Uri.parse(prefs.getString(key,""));
-            LinearLayout r=row();TextView play=button(prefs.getString("label."+key,"Take"),()->{
-                try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
-                catch(Exception e){toast("Can't play this take. Check Movies/NextTake.");}
-            });
-            play.setGravity(Gravity.CENTER_VERTICAL);
-            if(project.equals(prefs.getString("id."+key,"")))play.setTextColor(MINT);
-            add(r,play,0,48,1);gap(r,6);
-            add(r,button("Share",()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
-                .setType("video/mp4").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share take"))),76,48,0);
-            s.box.addView(r);gap(s.box,7);
-        }
-        s.show();
+    private void review(){
+        if(idle())startActivityForResult(new Intent(this,Review.class).putExtra("project",project).putExtra("scene",index),13);
     }
     private void settings(){
         Sheet s=new Sheet("Camera settings");

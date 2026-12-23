@@ -68,9 +68,8 @@ public class StudioTest {
             click(root,"Next  ›");click(root,"Resume");click(root,"Stop");
             assertTrue(names.get(2).contains("_S02_T01_"));
             assertNotNull(find(root,"Retake"));
-            click(root,"Takes");
-            assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"S1   /   Take 2     First take"));
-            ShadowDialog.getLatestDialog().dismiss();
+            click(root,"Review");
+            assertEquals(Review.class.getName(),Shadows.shadowOf(app).getNextStartedActivityForResult().intent.getComponent().getClassName());
             ReflectionHelpers.setField(app,"delay",3);
             click(root,"Record");click(root,"Cancel countdown");
             assertEquals(3,names.size());
@@ -98,7 +97,7 @@ public class StudioTest {
             assertNotNull(find(root,"Today"));
             app.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN,new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_VOLUME_DOWN));
             assertNotNull(find(root,"Tea"));
-            click(root,"Scenes");
+            ((View)find(root,"02 / 02").getParent()).performClick();
             assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Open scripts"));
             ShadowDialog.getLatestDialog().dismiss();
             click(root,"Camera settings");
