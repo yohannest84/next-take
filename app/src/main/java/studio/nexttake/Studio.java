@@ -38,7 +38,12 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private boolean live,ready,gridOn,compact;
     private FrameLayout root,stage,frame;
     private Monitor grid;
-    private TextView format,assistButton,lensButton;
+    private TextView format,assistButton,lensButton,takeCount;
+    private int autoIso,autoSpeed;
+    private DialDisplay display;
+    private LinearLayout badges,stopsBar;
+    private HorizontalScrollView strip;
+    private Lens builtLens;
     private int assist,threshold=95;
     private boolean previewOnly,mirror;
     private LinearLayout card,zoomRow;
@@ -118,7 +123,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         return false;
     }
     private void disconnect(){
-        generation++;
+        generation++;autoIso=autoSpeed=0;
         main.removeCallbacksAndMessages(countToken);hide.run();main.removeCallbacks(tick);
         if(camera!=null)camera.close();
         camera=null;ready=false;state=State.IDLE;elapsed=0;refresh();
@@ -171,6 +176,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
             public void warning(String s){if(valid())toast(s);}
             public void meter(int iso,int shutter){
                 if(valid() && !config.manual){
+                    autoIso=iso;autoSpeed=shutter;
                     values[0].setText("A "+iso);
                     values[1].setText("A 1/"+shutter);
                 }
@@ -278,6 +284,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         LinearLayout info=row();info.setPadding(dp(16),0,dp(4),0);
         indicator=text("",12,MINT,true);indicator.setLetterSpacing(.05f);add(info,indicator,FIT,40,0);gap(info,10);
         scene=text("",13,WHITE,true);single(scene);add(info,scene,0,40,1);
+        takeCount=text("",12,MINT,true);pad(takeCount,6,0);add(info,takeCount,FIT,40,0);
         info.setOnClickListener(v->scenes());
         changeType=button("Aa",this::type);changeType.setTextSize(16);pad(changeType,0,0);surface(changeType,0,12);
         add(info,changeType,42,40,0);add(info,new Icon("edit","Edit script",()->{if(idle())edit(raw,false);}),40,40,0);
@@ -286,17 +293,9 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         lines=text("",24,WHITE,true);lines.setLineSpacing(dp(2),1.04f);lines.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         lines.setPadding(dp(16),0,dp(16),dp(4));reader.addView(lines);
         add(card,reader,FULL,FIT,0);
-        View progress=new View(this){
-            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-            protected void onDraw(Canvas c){
-                float n=script.scenes.size(),space=n>36?0:dp(3),w=(getWidth()+space)/n;
-                for(int i=0;i<n;i++){
-                    p.setColor(i==index?MINT:count(project,i)>0?0x9988f2d0:0x40ffffff);
-                    c.drawRoundRect(i*w,0,(i+1)*w-space,getHeight(),dp(2),dp(2),p);
-                }
-            }
-        };
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(FULL,dp(3));pp.setMargins(dp(16),dp(9),dp(16),dp(12));card.addView(progress,pp);
+        strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+        badges=row();strip.addView(badges);
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(FULL,dp(34));pp.setMargins(dp(12),dp(5),dp(12),dp(8));card.addView(strip,pp);
         mini=button("Cue",()->{card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);});
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(FIT,dp(44),Gravity.TOP|Gravity.START);
         mp.setMargins(dp(12),dp(12),0,0);stage.addView(mini,mp);mini.setVisibility(View.GONE);
@@ -321,14 +320,19 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         feedback=text("",14,INK,true);pad(feedback,16,9);feedback.setBackground(shape(MINT,20));feedback.setVisibility(View.GONE);
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(FIT,FIT,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         fp.bottomMargin=dp(110);stage.addView(feedback,fp);
+        attachDials();
         LinearLayout controls=row();pad(controls,5,0);controls.setBackgroundColor(PANEL);
         add(stack,controls,FULL,compact?52:62,0);
         for(int i=0;i<6;i++) {
             int tab=i;LinearLayout cell=column();cell.setGravity(CENTER);surface(cell,0,10);
-            TextView n=text(labels[i],10,MUTED,true);n.setLetterSpacing(.04f);n.setGravity(CENTER);cell.addView(n);gap(cell,4);
+            TextView n=text(labels[i],10,MUTED,true);n.setLetterSpacing(.04f);n.setGravity(CENTER);cell.addView(n);gap(cell,3);
             values[i]=text("Auto",13,WHITE,true);single(values[i]);values[i].setGravity(CENTER);
             values[i].setAutoSizeTextTypeUniformWithConfiguration(9,13,1,TypedValue.COMPLEX_UNIT_SP);
-            add(cell,values[i],FULL,19,0);cell.setOnClickListener(v->control(tab));add(controls,cell,0,FULL,1);
+            add(cell,values[i],FULL,19,0);cell.setOnClickListener(v->control(tab));
+            cell.setContentDescription(labels[i]+", swipe up or down to adjust, hold to reset");
+            new Scrub(cell,side->dial(tab,side),display,()->auto(tab));
+            View grip=new View(this);grip.setBackground(shape(0x609eb9b4,2));gap(cell,3);add(cell,grip,14,2,0);
+            add(controls,cell,0,FULL,1);
         }
         LinearLayout deck=row();pad(deck,16,0);add(stack,deck,FULL,compact?86:108,0);
         back=button("‹  Prev",this::previous);add(deck,back,0,52,1);gap(deck,15);
@@ -340,8 +344,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         card.setBackground(shape((shade*255/100<<24)|0x090e13,19));
         lines.setTextSize(font);lines.setGravity(center?CENTER:Gravity.START);
         int height=stage.getHeight();
-        int max=Math.max(dp(42),height-dp(190));
-        if(!ready && height>0)max=Math.max(dp(38),height/2-dp(110));
+        int max=Math.max(dp(42),height-dp(214));
+        if(!ready && height>0)max=Math.max(dp(38),height/2-dp(132));
         int h=Math.max(1,Math.min(rows,max/lines.getLineHeight()));
         int w=stage.getWidth()-dp(56);
         if(w<=0)return;
@@ -373,31 +377,63 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         if(!busy)clock.setText(mic() && !config.silent?"00:00":"MUTE");
         grid.audio=state==State.LIVE && mic() && !config.silent?camera:null;grid.invalidate();
         if(state==State.HOLD)clock.setTextColor(MINT);
-        card.getChildAt(2).invalidate();style();readouts();
+        updateCounts();style();readouts();
+    }
+    private void updateCounts(){
+        int current=count(project,index);
+        takeCount.setText(current==1?"1 take":current+" takes");
+        badges.removeAllViews();
+        for(int i=0;i<script.scenes.size();i++){
+            int pos=i,n=count(project,i);
+            TextView badge=button(String.format(Locale.US,"%02d  %s",i+1,n==0?"–":"✓"+n),()->{
+                if(state==State.IDLE||state==State.LIVE||state==State.HOLD){index=pos;showScene();}
+            });
+            badge.setTextSize(12);pad(badge,10,0);
+            badge.setContentDescription("Scene "+(i+1)+", "+n+(n==1?" take":" takes"));
+            surface(badge,i==index?MINT:n>0?0xff143931:0x95323b42,9);
+            badge.setTextColor(i==index?INK:n>0?MINT:MUTED);
+            add(badges,badge,FIT,33,0);gap(badges,5);
+        }
+        strip.post(()->{
+            View active=badges.getChildAt(2*index);
+            if(active!=null)strip.scrollTo(Math.max(0,active.getLeft()-(strip.getWidth()-active.getWidth())/2),0);
+        });
     }
     private void readouts(){
         if(size!=null)format.setText((size.getHeight()==2160?"4K":size.getHeight()+"p")+" · "+config.fps+" · "+(config.hevc?"HEVC":"AVC"));
         lensButton.setText(lens!=null && lens.physical!=null?"Lens · fixed":"Lens");
         assistButton.setText(new String[]{"Assist","Zebra","False color","Peaking"}[assist]);
         assistButton.setTextColor(assist==0?WHITE:MINT);
-        String[] info={config.manual?""+config.iso:"Auto",config.manual?(config.angle>0?Math.round(config.angle)+"°":"1/"+config.shutter):"Auto",
+        String[] info={config.manual?""+config.iso:autoIso==0?"Auto":"A "+autoIso,config.manual?(config.angle>0?Math.round(config.angle)+"°":"1/"+config.shutter):autoSpeed==0?"Auto":"A 1/"+autoSpeed,
             config.manual?"—":config.locked?"Lock":String.format(Locale.US,"%+.1f",lens==null?0f:config.ev*lens.step),
             wbName(config.wb),config.focus<0?(lens!=null && lens.near==0 && lens.af!=null && lens.af.length==1?"Fixed":"Auto"):diopter(config.focus),grade.name};
         for(int i=0;i<6;i++){
             values[i].setText(info[i]);
-            values[i].setTextColor(info[i].matches("Auto|Clean|Fixed|—|[+]0.0")?WHITE:MINT);
+            values[i].setTextColor(info[i].matches("Auto|Clean|Fixed|—|[+]0.0|A .*")?WHITE:MINT);
         }
+        if(stopsBar!=null && builtLens==lens){
+            for(int i=0;i<stopsBar.getChildCount();i++){
+                TextView stop=(TextView)stopsBar.getChildAt(i);
+                if(!(stop.getTag() instanceof Float ratio))continue;
+                boolean on=Math.abs(ratio-config.zoom)<.01;
+                if(on!=stop.isSelected()){
+                    stop.setSelected(on);surface(stop,on?MINT:0,24);stop.setTextColor(on?INK:WHITE);
+                }
+            }
+            return;
+        }
+        builtLens=lens;
         zoomRow.removeAllViews();
-        LinearLayout choices=row();choices.setBackground(shape(0xb0111518,23));pad(choices,3,2);
+        LinearLayout choices=stopsBar=row();choices.setBackground(shape(0xb0111518,23));pad(choices,3,2);
         if(lens!=null){
             ArrayList<Float> stops=new ArrayList<>(lens.stops);
             if(stops.size()>4)stops.removeIf(f->f==3f);
             while(stops.size()>4)stops.remove(stops.size()-2);
             for(float f:stops) {
                 TextView v=button(Lens.ratio(f),()->{config.zoom=f;apply();});
-                v.setOnLongClickListener(x->{lenses();return true;});
+                v.setTag(f);new Scrub(v,side->zoomDial(),display,this::lenses);
                 pad(v,0,0);v.setTextSize(12);boolean on=Math.abs(f-config.zoom)<.01;
-                surface(v,on?MINT:0,24);v.setTextColor(on?INK:WHITE);add(choices,v,42,38,0);
+                v.setSelected(on);surface(v,on?MINT:0,24);v.setTextColor(on?INK:WHITE);add(choices,v,42,38,0);
             }
         }
         zoomRow.addView(choices);
@@ -618,7 +654,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private void assists(){
         Sheet s=new Sheet("Monitor assists");
         s.label("Guides and meters stay out of your video.");
-        String[] names={"Clean preview","Zebra stripes","False color","Focus peaking"};
+        String[] names=DialStops.ASSIST;
         for(int i=0;i<names.length;i++){
             int mode=i;
             s.action(names[i],assist==mode,()->{assist=mode;monitor();s.close();});
@@ -646,22 +682,17 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         for(Size choice:lens.sizes) {
             String label=choice.getWidth()==3840?"4K":choice.getHeight()+"p";
             Runnable choose=()->{
-                prefs.edit().putInt("width."+lens.id,choice.getWidth()).apply();
-                size=choice;
-                if(!lens.supports(choice,config.fps))config.fps=30;
-                config.shutter=Math.max(config.shutter,config.fps);
-                s.close();disconnect();connect();
+                s.close();sizeChoice(choice);
             };
             add(sizes,size.equals(choice)?primary(label,choose):button(label,choose),0,46,1);gap(sizes,5);
         }
         s.box.addView(sizes);
         s.label("Frame rate   ·   fps target");
         LinearLayout rates=row();
-        for(int fps:new int[]{24,25,30,48,50,60}){
+        for(int fps:DialStops.RATES){
             if(!lens.supports(size,fps))continue;
             Runnable change=()->{
-                config.fps=fps;config.shutter=Math.max(config.shutter,fps);
-                prefs.edit().putInt("fps",fps).apply();apply();s.close();
+                rateChoice(fps);apply();s.close();
             };
             add(rates,config.fps==fps?primary(""+fps,change):button(""+fps,change),0,46,1);gap(rates,5);
         }
@@ -716,9 +747,10 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         }
         s.slider("Countdown",10,delay,n->n==0?"Off":n+" s",n->{delay=n;prefs.edit().putInt("delay",delay).apply();});
         s.action("Teleprompter",false,()->{s.close();type();});
+        s.label("Swipe up or down on a value to adjust it. Hold to reset. Swipe sideways on WB for tint, LUT for strength or Aa for opacity.");
         s.label("Volume up starts or stops a take. Volume down advances the cue. Pause and Next keep scenes in one file under the starting scene.");
         if(!mic() || !granted(Manifest.permission.CAMERA))s.action("Manage permissions",false,()->{s.close();permissions();});
-        s.label("Next Take   /   1.1.1");
+        s.label("Next Take   /   1.2");
         s.show();
     }
     private void lenses(){
@@ -738,6 +770,9 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private String wbName(int mode){
         if(mode==CONTROL_AWB_MODE_OFF)return config.temp+"K";
         if(config.freeze)return "Lock";
+        return presetName(mode);
+    }
+    private String presetName(int mode){
         return switch(mode){
             case CONTROL_AWB_MODE_INCANDESCENT -> "Tungsten";
             case CONTROL_AWB_MODE_FLUORESCENT -> "Fluor.";
@@ -750,6 +785,142 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         };
     }
     private String diopter(float f){return f==0?"∞":String.format(Locale.US,"%.1f D",f);}
+    private Scrub.Scale options(String title,List<Integer> steps,int current,java.util.function.IntFunction<String> format,
+                                java.util.function.IntConsumer set){
+        if(steps.isEmpty())return Scrub.Scale.message(title+" unavailable");
+        return new Scrub.Scale(title,0,steps.size()-1,steps.indexOf(current),14,
+            i->format.apply(steps.get(i)),i->{set.accept(steps.get(i));apply();});
+    }
+    private Scrub.Scale dial(int tab,boolean side){
+        if(tab==5){
+            if(side)return new Scrub.Scale("Look strength",0,100,intensity,2,n->n+"%",n->{
+                intensity=n;if(camera!=null)camera.look(null,n/100f);
+            });
+            List<String> names=new ArrayList<>(Arrays.asList(Look.NAMES));
+            if(custom!=null)names.add(custom.name);
+            return new Scrub.Scale("LUT",0,names.size()-1,names.indexOf(grade.name),25,names::get,
+                i->setGrade(i==Look.NAMES.length?custom:Look.preset(i)));
+        }
+        if(lens==null || !ready)return Scrub.Scale.message("Waiting for camera");
+        if(tab==0 || tab==1){
+            if(!lens.manual)return Scrub.Scale.message("Manual exposure unavailable");
+            int iso=lens.iso.clamp(!config.manual && autoIso>0?autoIso:config.iso);
+            int slow=Math.max(config.fps,(int)Math.ceil(1e9/lens.time.getUpper()));
+            int fast=(int)Math.min(1000000L,1_000_000_000L/lens.time.getLower());
+            int speed=Math.max(slow,Math.min(fast,!config.manual && autoSpeed>0?autoSpeed:config.shutter));
+            if(tab==0){
+                List<Integer> stops=DialStops.supported(DialStops.ISO,lens.iso.getLower(),lens.iso.getUpper(),iso);
+                return options("ISO",stops,iso,String::valueOf,n->{
+                    if(!config.manual){config.shutter=speed;config.angle=0;}
+                    config.iso=n;config.manual=true;config.locked=false;
+                });
+            }
+            if(side || (config.manual && config.angle>0)){
+                int angle=config.manual && config.angle>0?(int)config.angle:Math.round(360f*config.fps/speed);
+                int min=Math.max(1,(int)Math.ceil(lens.time.getLower()*360.0*config.fps/1e9));
+                int max=(int)Math.min(360,lens.time.getUpper()*360.0*config.fps/1e9);
+                List<Integer> angles=DialStops.supported(new int[]{11,22,30,45,60,72,90,120,144,150,172,180,216,240,270,300,324,360},min,max,angle);
+                return options("Shutter angle",angles,angle,n->n+"°",n->{
+                    config.iso=iso;config.angle=n;config.manual=true;config.locked=false;
+                });
+            }
+            return options("Shutter",DialStops.supported(DialStops.SPEED,slow,fast,speed),speed,n->"1/"+n+" s",n->{
+                config.iso=iso;config.shutter=n;config.angle=0;config.manual=true;config.locked=false;
+            });
+        }
+        if(tab==2){
+            if(lens.ev==null || lens.ev.getLower().equals(lens.ev.getUpper()))return Scrub.Scale.message("EV unavailable");
+            return new Scrub.Scale("Exposure",lens.ev.getLower(),lens.ev.getUpper(),config.ev,12,
+                n->String.format(Locale.US,"%+.2f EV",n*lens.step),n->{
+                    config.manual=false;config.locked=false;config.ev=n;apply();
+                });
+        }
+        if(tab==3){
+            if(lens.kelvin!=null){
+                if(side && lens.tint)return new Scrub.Scale("Tint",-50,50,config.tint,3,n->String.format(Locale.US,"%+d",n),n->{
+                    config.tint=n;config.temp=lens.kelvin.clamp(config.temp);config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();
+                });
+                int min=lens.kelvin.getLower(),max=lens.kelvin.getUpper();
+                int at=lens.kelvin.clamp(config.temp);
+                return new Scrub.Scale("White balance",0,(max-min+49)/50,Math.round((at-min)/50f),3,
+                    n->Math.min(max,min+n*50)+" K",n->{
+                        config.temp=Math.min(max,min+n*50);config.wb=CONTROL_AWB_MODE_OFF;config.freeze=false;apply();
+                    });
+            }
+            List<Integer> modes=new ArrayList<>();
+            for(int mode:new int[]{1,2,4,3,5,6,8,7})if(Lens.has(lens.wb,mode))modes.add(mode);
+            if(modes.size()<2)return Scrub.Scale.message("Only auto WB available");
+            return options("WB",modes,config.wb,this::presetName,n->{config.wb=n;config.freeze=false;});
+        }
+        if(lens.near<=0)return Scrub.Scale.message("Fixed focus");
+        if(focusMove!=null)focusMove.cancel();
+        float start=config.focus>=0?config.focus:Math.max(0,camera.measuredFocus);
+        return new Scrub.Scale("Focus",0,200,Math.round(start/lens.near*200),1.6f,n->diopter(n*lens.near/200),
+            n->{config.focus=n*lens.near/200;apply();});
+    }
+    private void auto(int tab){
+        if(tab==5){intensity=100;setGrade(Look.preset(0));flash("Clean   ·   100%");return;}
+        if(lens==null)return;
+        switch(tab){
+            case 0,1,2 -> {
+                config.manual=false;config.ev=0;config.locked=false;config.angle=0;flash("Auto exposure");
+            }
+            case 3 -> {config.wb=CONTROL_AWB_MODE_AUTO;config.freeze=false;flash("Auto white balance");}
+            case 4 -> {if(focusMove!=null)focusMove.cancel();config.focus=-1;flash("Camera focus");}
+        }
+        apply();
+    }
+    private Scrub.Scale zoomDial(){
+        if(lens==null || lens.minZoom==lens.maxZoom)return Scrub.Scale.message("Fixed zoom");
+        double span=Math.log(lens.maxZoom/lens.minZoom);
+        java.util.function.IntFunction<Float> ratio=n->Math.min(lens.maxZoom,(float)(lens.minZoom*Math.exp(span*n/200)));
+        return new Scrub.Scale("Zoom",0,200,(int)Math.round(200*Math.log(config.zoom/lens.minZoom)/span),1.6f,
+            n->Lens.ratio(ratio.apply(n)),n->{config.zoom=ratio.apply(n);apply();});
+    }
+    private void sizeChoice(Size choice){
+        if(state!=State.IDLE || size.equals(choice))return;
+        prefs.edit().putInt("width."+lens.id,choice.getWidth()).apply();
+        size=choice;
+        if(!lens.supports(choice,config.fps))config.fps=30;
+        config.shutter=Math.max(config.shutter,config.fps);
+        disconnect();connect();
+    }
+    private void rateChoice(int fps){
+        config.fps=fps;config.shutter=Math.max(config.shutter,fps);
+        prefs.edit().putInt("fps",fps).apply();
+    }
+    private Scrub.Scale formatDial(boolean side){
+        if(lens==null || size==null)return Scrub.Scale.message("Waiting for camera");
+        if(state!=State.IDLE)return Scrub.Scale.message("Stop before changing format");
+        if(side)return new Scrub.Scale("Resolution",0,lens.sizes.size()-1,lens.sizes.indexOf(size),34,
+            n->lens.sizes.get(n).getHeight()+"p",n->{},n->sizeChoice(lens.sizes.get(n)));
+        List<Integer> rates=new ArrayList<>();
+        for(int n:DialStops.RATES)if(lens.supports(size,n))rates.add(n);
+        return options("Frame rate",rates,config.fps,n->n+" fps",this::rateChoice);
+    }
+    private void attachDials(){
+        display=new DialDisplay(this,stage);
+        new Scrub(format,this::formatDial,display,null);
+        new Scrub(lensButton,side->{
+            if(state!=State.IDLE)return Scrub.Scale.message("Stop before changing lenses");
+            if(lens==null)return Scrub.Scale.message("Waiting for camera");
+            return new Scrub.Scale("Lens",0,lenses.size()-1,lenses.indexOf(lens),26,
+                n->lenses.get(n).name,n->{},n->{if(lenses.get(n)!=lens)changeLens(lenses.get(n));});
+        },display,null);
+        new Scrub(assistButton,side->side?
+            new Scrub.Scale("Zebra",60,100,threshold,5,n->n+"%",n->{
+                assist=1;threshold=n;prefs.edit().putInt("threshold",n).apply();monitor();
+            }):new Scrub.Scale("Assist",0,3,assist,24,n->DialStops.ASSIST[n],n->{assist=n;monitor();}),
+            display,()->{assist=0;monitor();flash("Clean preview");});
+        new Scrub(changeType,side->side?
+            new Scrub.Scale("Background",0,95,shade,2,n->n+"%",n->{shade=n;style();prefs.edit().putInt("shade",n).apply();}):
+            new Scrub.Scale("Text size",16,44,font,6,String::valueOf,n->{font=n;style();prefs.edit().putInt("font",n).apply();}),
+            display,null);
+        new Scrub(clock,side->state!=State.IDLE?Scrub.Scale.message("Recording timer"):
+            new Scrub.Scale("Countdown",0,10,delay,14,n->n==0?"Off":n+" s",n->{
+                delay=n;prefs.edit().putInt("delay",delay).apply();
+            }),display,null);
+    }
     private void control(int tab){
         if(tab==5){looks();return;}
         if(lens==null){toast("Connect the camera first.");return;}
@@ -761,9 +932,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 s.label("Choosing ISO or shutter switches both to manual.");
                 if(tab==0) {
                     int min=lens.iso.getLower(),max=lens.iso.getUpper();
-                    TreeSet<Integer> options=new TreeSet<>(Arrays.asList(min,max));
-                    for(int v:new int[]{50,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400,8000,12800})
-                        if(lens.iso.contains(v)) options.add(v);
+                    List<Integer> options=DialStops.supported(DialStops.ISO,min,max,config.iso);
                     for(int v:options)s.action("ISO  "+v,config.manual&&config.iso==v,()->{
                         config.iso=v;manual();s.close();
                     });
@@ -776,7 +945,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                             });
                     }
                     s.label("Fixed shutter speed");
-                    for(int v:new int[]{24,25,30,40,48,50,60,80,100,120,125,160,200,240,250,320,400,500,800,1000,2000,4000,8000})
+                    for(int v:DialStops.SPEED)
                         if(v>=config.fps && lens.time.contains(1_000_000_000L/v))s.action("1/"+v+" s",config.manual&&config.angle==0&&config.shutter==v,()->{
                             config.shutter=v;config.angle=0;manual();s.close();
                         });
