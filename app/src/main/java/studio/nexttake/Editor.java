@@ -142,6 +142,7 @@ public final class Editor extends ExportScreen {
         option(options,"Move right",()->move(1));
         option(options,"− 0.05s",()->seek(pos-50));
         option(options,"+ 0.05s",()->seek(pos+50));
+        if(whole)option(options,"Drafts",this::drafts);
         option(options,"Reset",this::reset);
         scroll.addView(options);tools.addView(scroll);root.addView(tools);
         tools.setVisibility(View.INVISIBLE);
@@ -264,8 +265,13 @@ public final class Editor extends ExportScreen {
     private void save(State state){
         cut=state.cut;pos=state.position;
         String data=cut.encode();
-        if(data.equals(base.encode()))prefs.edit().remove(key).apply();
-        else prefs.edit().putString(key,data).apply();
+        SharedPreferences.Editor store=prefs.edit();
+        if(data.equals(base.encode()))store.remove(key).remove("modified."+key);
+        else{
+            store.putString(key,data);
+            if(whole)store.putLong("modified."+key,System.currentTimeMillis());
+        }
+        store.apply();
         refresh(false);
     }
     private void split(){
@@ -384,12 +390,37 @@ public final class Editor extends ExportScreen {
         EditText input=new EditText(this);input.setTextColor(WHITE);input.setHintTextColor(MUTED);input.setHint("Add a caption");
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(88)});
         input.setText(p.caption);s.box.addView(input);
+        Takes takes=new Takes(prefs,project,script.scenes.size());
+        for(int scene=0;scene<script.scenes.size();scene++){
+            if(takes.all(scene).stream().noneMatch(clip->clip.uri.equals(p.uri)))continue;
+            String words=script.scenes.get(scene).words;
+            if(words.length()<=88)s.action("Use scene "+(scene+1)+" script",false,()->input.setText(words));
+            else{
+                s.label("Choose a phrase from scene "+(scene+1));
+                for(String phrase:phrases(words))s.action(phrase,false,()->input.setText(phrase));
+            }
+            break;
+        }
         s.slider("Position",150,p.captionY+75,n->n==75?"Center":n>75?"Up "+(n-75):"Down "+(75-n),n->p.captionY=n-75);
         s.slider("Type size",36,p.captionSize-22,n->String.valueOf(n+22),n->p.captionSize=n+22);
         CheckBox yellow=new CheckBox(this);yellow.setText("Yellow text");yellow.setTextColor(WHITE);
         yellow.setChecked(p.yellow);yellow.setOnCheckedChangeListener((v,b)->p.yellow=b);s.box.addView(yellow);gap(s.box,6);
         s.action("Apply text",true,()->{p.caption=input.getText().toString().trim();s.close();apply(next,pos);});
         s.show();
+    }
+    static List<String> phrases(String words){
+        List<String> options=new ArrayList<>();
+        StringBuilder line=new StringBuilder();
+        for(String word:words.trim().split("\\s+")){
+            if(line.length()>0 && line.length()+word.length()>=44){
+                options.add(line.toString());line.setLength(0);
+                if(options.size()==10)break;
+            }
+            if(line.length()>0)line.append(' ');
+            line.append(word);
+        }
+        if(line.length()>0)options.add(line.toString());
+        return options;
     }
     private void music(){
         if(cut.music==null){pick(MUSIC);return;}
@@ -433,6 +464,33 @@ public final class Editor extends ExportScreen {
                 });
             }catch(Exception e){runOnUiThread(()->toast("Couldn’t open that file. Try another."));}
         });
+    }
+    private void drafts(){
+        List<String> earlier=new ArrayList<>();
+        for(String name:prefs.getAll().keySet())
+            if(name.startsWith("edit.full."+project+".") && !name.equals(key))earlier.add(name);
+        if(earlier.isEmpty()){toast("No other drafts for this script yet");return;}
+        earlier.sort((a,b)->Long.compare(prefs.getLong("modified."+b,0),prefs.getLong("modified."+a,0)));
+        Sheet s=new Sheet("Other drafts");
+        s.label("Each take selection and scene edit has its own timeline. Load a copy to bring back the clips and effects from another version. Undo returns to this edit.");
+        java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("MMM d, HH:mm",Locale.getDefault());
+        for(String name:earlier){
+            Cut draft=Cut.load(prefs,name,null);
+            if(draft==null)continue;
+            String title=date.format(new Date(prefs.getLong("modified."+name,0)))+"   ·   "+draft.parts.size()+" clips   ·   "+stamp(draft.duration());
+            s.action(title,false,()->new AlertDialog.Builder(this).setTitle("Use this timeline?")
+                .setMessage("This replaces the current edit, including any changes to your selected clips. Your original recordings are unchanged.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Load copy",(dialog,w)->{
+                    s.close();Cut previous=cut;
+                    files.execute(()->{
+                        try{
+                            draft.resolve(this);
+                            runOnUiThread(()->{if(!closed()&&cut==previous&&!rendering)apply(draft,0);});
+                        }catch(Exception e){runOnUiThread(()->toast("This draft needs a file that’s no longer available"));}
+                    });
+                }).show());
+        }
+        s.show();
     }
     private void reset(){
         new AlertDialog.Builder(this).setTitle("Reset this edit?")

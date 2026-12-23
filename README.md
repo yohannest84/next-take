@@ -9,10 +9,23 @@ A portrait Android camera and scene-by-scene teleprompter for talking-head video
 ## Shoot a video
 
 1. Allow camera and microphone access. A muted recording requires a separate confirmation.
-2. Tap the script icon to import a file, type a script or paste text. You can also share plain text to Next Take from Android. Tap the scene heading to jump to a cue.
+2. Tap the script icon to import a file, type a script or paste text. You can also share plain text to Next Take from Android. Tap the scene heading to jump to a cue. The prompt shows the current take count. In the scrollable strip, **02 ✓3** means scene 2 has three takes, and a dash means there are none. Tap a scene to jump to it.
 3. Tap **Aa** to set text size, alignment, background opacity and visible lines. Swipe within long cues to read more. Hide the prompt for a clear check of the shot.
 4. Tap the red circle to start and the square to stop. A second recording creates a new take of that scene. Use **Next** when ready. Tap **Review** in the top bar to watch or manage takes. The Next button also becomes Review on the final scene.
 5. For a single continuous clip, use **Pause**, **Next**, then **Resume**. The file keeps the starting scene number. Leaving the camera ends the take.
+
+Drag up or down directly on ISO, shutter, EV, white balance, focus or LUT. Hold a readout to return it to automatic or its default. Tap to open the detailed controls. Manual controls depend on the selected lens. Adjusting ISO or shutter switches to manual exposure, while EV switches back to auto exposure.
+
+| Drag on | Up and down | Sideways |
+| --- | --- | --- |
+| Shutter | Speed or the current angle | Shutter angle |
+| WB | Kelvin or presets | Tint where supported |
+| LUT | Look | Strength |
+| Format | Frame rate | Recording resolution |
+| Assist | Exposure or focus guide | Zebra threshold |
+| Aa | Type size | Background opacity |
+
+Drag a zoom value to zoom, **Lens** to switch cameras or the idle timer to change the countdown. Stop recording before changing the lens or format.
 
 Volume up starts and stops. Volume down advances the cue. Use the sliders icon to set a countdown, select a camera or resolution, and control stabilization or the torch where available.
 
@@ -22,6 +35,19 @@ Volume up starts and stops. Volume down advances the cue. Use the sliders icon t
 2. **Retake** returns to that cue without deleting the earlier clip. **Skip** leaves the scene out of the cut and keeps its takes. **Delete** asks before permanently removing a specific original from the phone. If another take remains, the newest remaining one replaces a deleted selection.
 3. **Preview all** plays the same selected sequence that will be exported. **Export full video** opens the 720p, 1080p and 4K options. Unrecorded scenes are called out and omitted. Each take counts as one clip even if multiple prompts were read during a continuous recording.
 4. Keep Review open until saving finishes. Export uses AndroidX Media3 to create a portrait H.264/AAC MP4. Allow space for the render and a Gallery copy. After it finishes tap **Play** or **Share**, or find it later in **Exports** or **Movies/NextTake/Exports**. You can export again without overwriting the originals.
+
+## Edit on the phone
+
+From **Review**, tap **Edit** on a scene to work on the chosen take. To edit another take, select it first. **Edit full video** starts with all included scenes and their edits. **Resume edit** reopens your saved full timeline. You can also open **Exports → Edit** for a separate cut of a rendered file.
+
+- Drag the timeline below the preview or tap a point to seek. Pinch or use **−** and **+** to zoom. The white cursor selects the clip outlined in mint. Use the expand icon beside Play to enlarge the preview.
+- To remove a pause, seek to its beginning, tap **Mark start**, move to the end and tap **Cut range**. This can span several clips. Tap the highlighted time readout to cancel the mark.
+- Drag a mint edge handle to trim a clip or use **Trim** for the clip or entire timeline. Zoom in for short clips. **Split** creates two clips at the cursor. **Delete** in the editor only removes a clip from this cut. Undo and redo are available during the editing session.
+- Swipe the bottom tools sideways. **Silence** detects low audio peaks using the threshold and gap length you set. Check the proposed duration before removing gaps and listen back for quiet speech. Clips without readable audio are skipped by this tool. The waveform shows source levels before volume and fades.
+- Adjust volume, fades, speed, brightness, contrast, saturation, crop, rotation and mirroring. Duplicate or move clips, or use **+ Clip** to insert a video after the current clip. Keep imported files in place. **Music** in the full editor loops an audio file underneath the sequence.
+- **Text** places a caption on the selected clip. Type it or choose words from the matching scene. Split the clip where the caption should begin and end. Captions are placed manually and do not use speech recognition.
+- Edits save locally as you work. **Done** returns to Review. Changing the selected takes or editing an individual scene starts a separate full timeline. Use **Drafts** in the full editor to load a copy of an earlier version. **Reset** restores the selected scene edits or the original take, depending on which editor is open. Drafts reference the files on your phone and cannot restore deleted recordings.
+- **Export** in the editor saves the open timeline as an MP4. **Export full video** in Review uses the saved full cut for the current selection. Sharing a take directly from the takes list shares its original file. For an edited copy, export first and then share.
 
 ## Move scripts between desktop and phone
 
@@ -62,7 +88,7 @@ Open this directory in Android Studio with SDK 36 and Build Tools 36.0.0. Build 
 
 The Windows release script creates the local Android signing key under `%USERPROFILE%\.android\cueframe-signing` on first use. The password is protected by Windows for the current user. Keep the original key and credential safe and outside Git. Use the original Windows account and key for compatible updates. A fresh key or a debug build cannot update an existing release in place.
 
-Run `gradlew.bat connectedDebugAndroidTest` on an attached Android device to join synthetic scenes, validate portrait dimensions, duration, audio presence and decoded scene order, and remove the temporary output. Debug builds use a separate .dev application ID.
+Run `gradlew.bat connectedDebugAndroidTest` on an attached Android device to decode a synthetic waveform, render both the original scenes and a trimmed sequence with audio mixing, check portrait dimensions, duration, audio presence and decoded scene order, and remove the temporary outputs. Debug builds use a separate .dev application ID.
 
 Android tests use Robolectric for navigation, saved scripts, simulated take controls and a rendered layout. Pure Java tests exercise cue parsing, camera transforms and LUTs. Run `node tests/editor.cjs` with Playwright installed for the offline editor. On Windows with ANDROID_HOME set, `python tests/shaders.py` and `python tests/shaders.py swiftshader` compile and link the actual camera shaders with the SDK emulator's two GLES drivers. Compile tests/ExportLooks.java alongside Look.java to regenerate and round-trip the tables.
 

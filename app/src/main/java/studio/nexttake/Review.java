@@ -160,7 +160,7 @@ public final class Review extends ExportScreen {
     }
     private void choose(int i){
         Sheet s=new Sheet("Scene "+(i+1)+"   /   Takes");
-        s.label("Select one take for the final video.");
+        s.label("Select one take for the final video. Changing takes starts a separate timeline. Find older versions under Drafts in the full editor.");
         for(Takes.Clip c:takes.all(i)){
             LinearLayout line=row();
             boolean active=c==takes.pick(i) && !takes.skipped(i);

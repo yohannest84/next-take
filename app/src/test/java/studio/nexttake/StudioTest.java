@@ -78,6 +78,7 @@ public class StudioTest {
         var context=RuntimeEnvironment.getApplication();
         var prefs=context.getSharedPreferences("studio",0);
         Uri uri=Uri.parse("content://media/test-edit");
+        Takes.save(prefs,"demo",0,uri);
         var data=org.robolectric.shadows.util.DataSource.toDataSource(context,uri);
         org.robolectric.shadows.ShadowMediaMetadataRetriever.addMetadata(data,android.media.MediaMetadataRetriever.METADATA_KEY_DURATION,"6000");
         org.robolectric.shadows.ShadowMediaMetadataRetriever.addMetadata(data,android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO,"yes");
@@ -117,6 +118,11 @@ public class StudioTest {
             click(root,"Redo");assertEquals(4900,timeline.cut.duration());
             click(root,"Delete");assertEquals(1200,timeline.cut.duration());
             assertEquals(1200,Cut.parse(prefs.getString(Cut.takeKey(uri),"")).duration());
+            click(root,"Text");
+            View sheet=ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            click(sheet,"Use scene 1 script");
+            click(sheet,"Apply text");
+            assertEquals(new Script(Script.SAMPLE).scenes.get(0).words,timeline.cut.parts.get(0).caption);
             click(root,"Export");
             assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Export   1080p   ·   Full HD"));
             ShadowDialog.getLatestDialog().dismiss();
