@@ -1,0 +1,7 @@
+# Next Take launcher artwork
+
+The built-in ImageGen tool produced [the transparent foreground](../app/src/main/res/drawable-xxxhdpi/next_take_art.png) with transparency enabled. Android renders the background, sizing and themed mask separately.
+
+## Generation prompt
+
+Create one original premium Android launcher icon foreground for Next Take, a filmmaking camera and script teleprompter. Square 1:1 PNG, genuinely transparent background, isolated glyph only. A single iconic, chunky mint-green movie clapperboard with a slightly raised clapstick angled up to the right, and a large right-facing triangular PLAY cutout punched out of the center of its body. The open triangle is empty transparent space. The clapstick has three bold diagonal cutouts, no small detail. Gently rounded corners. A single small luminous vermilion red recording dot embedded near the upper right of the mint body like an enamel inlay. Precisely straight-on, graphic, clean and minimal. Subtle premium molded satin glass material with crisp bevel highlights and polished dimensional edges, an appealing gradient from pale luminous seafoam at upper left to saturated jade turquoise at lower right. A bold simple silhouette with exceptional legibility at 40 pixels. Designed to sit over a deep black-teal background that will be added separately. Center it, occupying about 80 percent of the square canvas with completely transparent room on every side. No type, no letters, no numbers, no surrounding tile or border, no mockup, no drop shadow, no floor.

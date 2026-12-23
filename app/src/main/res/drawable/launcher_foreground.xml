@@ -1,0 +1,5 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="20%">
+    <bitmap android:src="@drawable/next_take_art" android:gravity="fill"
+        android:filter="true" android:antialias="true"/>
+</inset>

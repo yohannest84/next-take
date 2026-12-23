@@ -718,7 +718,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         s.action("Teleprompter",false,()->{s.close();type();});
         s.label("Volume up starts or stops a take. Volume down advances the cue. Pause and Next keep scenes in one file under the starting scene.");
         if(!mic() || !granted(Manifest.permission.CAMERA))s.action("Manage permissions",false,()->{s.close();permissions();});
-        s.label("Next Take   /   1.1");
+        s.label("Next Take   /   1.1.1");
         s.show();
     }
     private void lenses(){
