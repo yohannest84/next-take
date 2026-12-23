@@ -17,8 +17,8 @@ public class ExportLooks {
         BufferedImage sample=new BufferedImage(SIDE,SIDE,BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics=sample.createGraphics();
         graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        int y=(int)(raw.getHeight()*.54-raw.getWidth()*.5);
-        graphics.drawImage(raw,0,0,SIDE,SIDE,0,y,raw.getWidth(),y+raw.getWidth(),null);
+        int cropY=(int)(raw.getHeight()*.54-raw.getWidth()*.5);
+        graphics.drawImage(raw,0,0,SIDE,SIDE,0,cropY,raw.getWidth(),cropY+raw.getWidth(),null);
         graphics.dispose();
         BufferedImage sheet=new BufferedImage(SIDE*5,SIDE*((Look.NAMES.length+4)/5),BufferedImage.TYPE_INT_RGB);
         HashSet<String> names=new HashSet<>();
@@ -47,6 +47,26 @@ public class ExportLooks {
         Path assets=Path.of("app/src/main/res/drawable-nodpi");
         Files.createDirectories(assets);
         ImageIO.write(sheet,"jpg",assets.resolve("look_grid.jpg").toFile());
+        Path charts=Path.of("docs/grades");
+        Files.createDirectories(charts);
+        for(int group=0;group<GradeBook.GROUPS.length;group++){
+            int w=SIDE+14,h=SIDE+40;
+            BufferedImage chart=new BufferedImage(w*5+14,h*(group==0?1:2)+14,BufferedImage.TYPE_INT_RGB);
+            Graphics2D c=chart.createGraphics();
+            c.setColor(new Color(0x0f1115));c.fillRect(0,0,chart.getWidth(),chart.getHeight());
+            c.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            c.setFont(new Font(Font.SANS_SERIF,Font.BOLD,14));
+            c.setColor(new Color(0xf7f9fd));
+            int slot=0;
+            for(int i=0;i<Look.NAMES.length;i++){
+                if(GradeBook.group(i)!=group)continue;
+                int x=14+(slot%5)*w,y=14+(slot/5)*h;
+                c.drawImage(sheet.getSubimage(i%5*SIDE,i/5*SIDE,SIDE,SIDE),x,y,null);
+                c.drawString(Look.NAMES[i],x,y+SIDE+22);slot++;
+            }
+            c.dispose();
+            ImageIO.write(chart,"png",charts.resolve(GradeBook.GROUPS[group]+".png").toFile());
+        }
     }
     private static final int SIDE=128;
     // Match the camera shader's trilinear interpolation for the bundled 17-point tables.
