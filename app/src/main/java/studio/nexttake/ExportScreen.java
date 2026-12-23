@@ -68,7 +68,7 @@ abstract class ExportScreen extends Widgets {
         s.label("Your original takes stay on your phone. Keep this screen open until saving finishes.");
         for(int width:new int[]{1080,720,2160}){
             String title=width==1080?"1080p   ·   Full HD":width==720?"720p   ·   Smaller file":"4K   ·   Ultra HD";
-            s.action("Export   "+title,width==1080,()->{s.close();exportStarting();render(clips,width);});
+            s.action(Glyph.EXPORT,"Export   "+title,width==1080,()->{s.close();exportStarting();render(clips,width);});
         }
         s.show();
     }

@@ -155,8 +155,8 @@ public class StudioTest {
             click(root,"Scene 2, 0 takes");
             assertNotNull(find(root,"The trick"));
             click(root,"Scene 1, 2 takes");
-            click(root,"Next  ›");click(root,"Record");click(root,"Pause");
-            click(root,"Next  ›");click(root,"Resume");click(root,"Stop");
+            click(root,"Next");click(root,"Record");click(root,"Pause");
+            click(root,"Next");click(root,"Resume");click(root,"Stop");
             assertTrue(names.get(2).contains("_S02_T01_"));
             assertNotNull(find(root,"Retake"));
             click(root,"Review");
@@ -173,9 +173,9 @@ public class StudioTest {
             assertNotNull(find(root,"Hook"));
             assertFalse(find(root,"Record").isEnabled());
             render(root,"initial");
-            click(root,"Next  ›");
+            click(root,"Next");
             assertNotNull(find(root,"The trick"));
-            click(root,"‹  Prev");
+            click(root,"Previous");
             click(root,"Aa");
             Dialog d=ShadowDialog.getLatestDialog();
             click(d.getWindow().getDecorView(),"Hide prompt");

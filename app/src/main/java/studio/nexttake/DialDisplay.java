@@ -12,7 +12,7 @@ final class DialDisplay extends View implements Scrub.Display {
     private final Runnable dismiss=()->setVisibility(GONE);
     DialDisplay(Widgets host,FrameLayout stage){
         super(host);d=getResources().getDisplayMetrics().density;
-        setBackground(host.shape(0xf410181b,16));
+        setBackground(host.shape(0xf41a1a1a,10));
         setVisibility(GONE);
         FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(host.dp(268),host.dp(68),Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         params.bottomMargin=host.dp(114);
@@ -37,7 +37,7 @@ final class DialDisplay extends View implements Scrub.Display {
             int n=scale.value+i;
             if(n<scale.min||n>scale.max)continue;
             float x=center+i*9*d;
-            p.setColor(i==0?MINT:n%5==0?WHITE:MUTED);
+            p.setColor(i==0?AMBER:n%5==0?WHITE:MUTED);
             p.setStrokeWidth((i==0?3:1.35f)*d);
             c.drawLine(x,(i==0?36:n%5==0?42:47)*d,x,55*d,p);
         }

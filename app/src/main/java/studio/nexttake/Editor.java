@@ -30,7 +30,8 @@ public final class Editor extends ExportScreen {
     private CompositionPlayer player;
     private PlayerView screen;
     private Timeline timeline;
-    private TextView clock,playButton,back,forward,hint,mark,export;
+    private TextView clock,hint,mark,export;
+    private Icon playButton,back,forward;
     private LinearLayout tools,status;
     private String key;
     private boolean whole,rendering,started;
@@ -87,27 +88,28 @@ public final class Editor extends ExportScreen {
             });
         }
         LinearLayout top=row();pad(top,10,7);
-        add(top,button("‹  Done",this::finish),78,46,0);
+        TextView done=inline(button("Done",this::finish),Glyph.BACK,18);
+        surface(done,0,9);add(top,done,85,44,0);
         TextView name=text(getIntent().getStringExtra("label"),16,WHITE,true);
         single(name);name.setGravity(CENTER);add(top,name,0,46,1);
         export=primary("Export",()->{pause();exportOptions(cut,missing,whole?"Export full video":"Export clip");});
-        enabled(export,false);add(top,export,84,46,0);root.addView(top);
+        inline(export,Glyph.EXPORT,17);enabled(export,false);add(top,export,94,40,0);root.addView(top);
         screen=new PlayerView(this);screen.setUseController(false);screen.setBackgroundColor(Color.BLACK);
         screen.setOnClickListener(v->toggle());add(root,screen,FULL,0,1);
-        LinearLayout transport=row();pad(transport,8,4);
+        LinearLayout transport=row();pad(transport,12,4);
         clock=text("Loading…",12,WHITE,true);clock.setTypeface(Typeface.MONOSPACE);
         add(transport,clock,0,46,1);
-        TextView expand=small("⤢","Expand preview",()->{});
+        Icon expand=small(Glyph.EXPAND,"Expand preview",()->{});
         expand.setOnClickListener(v->{
             if(cut==null)return;
             boolean large=tools.getVisibility()==View.VISIBLE;
             int display=large?View.GONE:View.VISIBLE;
             timeline.setVisibility(display);tools.setVisibility(display);status.setVisibility(display);
-            expand.setText(large?"⤡":"⤢");expand.setContentDescription(large?"Show timeline":"Expand preview");
+            expand.change(large?Glyph.COLLAPSE:Glyph.EXPAND,large?"Show timeline":"Expand preview");
         });
         add(transport,expand,40,44,0);gap(transport,4);
-        playButton=small("▶","Play",this::toggle);add(transport,playButton,48,44,0);gap(transport,4);
-        back=small("↶","Undo",()->history(undo,redo));forward=small("↷","Redo",()->history(redo,undo));
+        playButton=small(Glyph.PLAY,"Play",this::toggle);surface(playButton,WHITE,24);playButton.tint=INK;add(transport,playButton,44,44,0);gap(transport,4);
+        back=small(Glyph.UNDO,"Undo",()->history(undo,redo));forward=small(Glyph.REDO,"Redo",()->history(redo,undo));
         add(transport,back,42,44,0);gap(transport,4);add(transport,forward,42,44,0);root.addView(transport);
         enabled(playButton,false);enabled(back,false);enabled(forward,false);
         timeline=new Timeline(this,this::seek);add(root,timeline,FULL,116,0);
@@ -117,51 +119,53 @@ public final class Editor extends ExportScreen {
             apply(next,left?next.time(i):Math.max(next.time(i),next.time(i+1)-34));
         };
         status=row();pad(status,8,0);
-        add(status,small("−","Zoom timeline out",()->timeline.zoom(.5f)),40,40,0);
+        add(status,small(Glyph.MINUS,"Zoom timeline out",()->timeline.zoom(.5f)),40,40,0);
         hint=text("Reading clips…",12,MUTED,true);hint.setGravity(CENTER);add(status,hint,0,41,1);
-        add(status,small("+","Zoom timeline in",()->timeline.zoom(2)),40,40,0);root.addView(status);
-        tools=column();tools.setBackgroundColor(PANEL);pad(tools,0,6);
-        LinearLayout strip=row();pad(strip,8,0);
-        add(strip,tool("Split",this::split),0,46,1);gap(strip,5);
-        mark=tool("Mark start",this::range);add(strip,mark,0,46,1.4f);gap(strip,5);
-        add(strip,tool("Trim",this::trim),0,46,1);gap(strip,5);
-        TextView delete=tool("Delete",this::delete);delete.setTextColor(0xffff918d);
-        add(strip,delete,0,46,1);tools.addView(strip);gap(tools,5);
+        add(status,small(Glyph.PLUS,"Zoom timeline in",()->timeline.zoom(2)),40,40,0);root.addView(status);
+        tools=column();tools.setBackgroundColor(PANEL);pad(tools,0,3);
+        LinearLayout strip=row();pad(strip,8,2);
+        add(strip,tool(Glyph.SPLIT,"Split",this::split),0,54,1);gap(strip,5);
+        mark=tool(Glyph.MARK,"Mark start",this::range);add(strip,mark,0,54,1.15f);gap(strip,5);
+        add(strip,tool(Glyph.TRIM,"Trim",this::trim),0,54,1);gap(strip,5);
+        TextView delete=tool(Glyph.DELETE,"Delete",this::delete);delete.setTextColor(0xffff918d);
+        add(strip,delete,0,54,1);tools.addView(strip);rule(tools);
         HorizontalScrollView scroll=new HorizontalScrollView(this);
-        LinearLayout options=row();pad(options,8,0);
-        option(options,"Silence",this::silence);
-        option(options,"Volume",this::volume);
-        option(options,"Text",this::caption);
-        option(options,"Speed",this::speed);
-        option(options,"+ Clip",()->pick(VIDEO));
-        if(whole)option(options,"Music",this::music);
-        option(options,"Adjust",this::color);
-        option(options,"Frame",this::transform);
-        option(options,"Duplicate",this::duplicate);
-        option(options,"Move left",()->move(-1));
-        option(options,"Move right",()->move(1));
-        option(options,"− 0.05s",()->seek(pos-50));
-        option(options,"+ 0.05s",()->seek(pos+50));
-        if(whole)option(options,"Drafts",this::drafts);
-        option(options,"Reset",this::reset);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout options=row();pad(options,5,0);
+        option(options,Glyph.SILENCE,"Silence",this::silence);
+        option(options,Glyph.VOLUME,"Volume",this::volume);
+        option(options,Glyph.TEXT,"Text",this::caption);
+        option(options,Glyph.SPEED,"Speed",this::speed);
+        option(options,Glyph.ADDCLIP,"Add clip",()->pick(VIDEO));
+        if(whole)option(options,Glyph.MUSIC,"Music",this::music);
+        option(options,Glyph.SETTINGS,"Adjust",this::color);
+        option(options,Glyph.CROP,"Frame",this::transform);
+        option(options,Glyph.DUPLICATE,"Duplicate",this::duplicate);
+        option(options,Glyph.BACK,"Move left",()->move(-1));
+        option(options,Glyph.NEXT,"Move right",()->move(1));
+        option(options,Glyph.PREVIOUS,"− 0.05s",()->seek(pos-50));
+        option(options,Glyph.FORWARD,"+ 0.05s",()->seek(pos+50));
+        if(whole)option(options,Glyph.DRAFTS,"Drafts",this::drafts);
+        option(options,Glyph.RESET,"Reset",this::reset);
         scroll.addView(options);tools.addView(scroll);root.addView(tools);
         tools.setVisibility(View.INVISIBLE);
     }
-    private TextView small(String icon,String desc,Runnable action){
-        TextView b=button(icon,action);b.setContentDescription(desc);b.setTextSize(21);pad(b,0,0);return b;
+    private Icon small(Glyph icon,String desc,Runnable action){
+        return new Icon(icon,desc,action);
     }
-    private TextView tool(String label,Runnable action){
-        TextView b=button(label,()->{pause();action.run();});pad(b,4,0);b.setTextSize(13);return b;
+    private TextView tool(Glyph glyph,String label,Runnable action){
+        TextView b=stacked(button(label,()->{pause();action.run();}),glyph,20);
+        b.setTextColor(WHITE);return b;
     }
-    private void option(LinearLayout bar,String label,Runnable action){
-        TextView b=tool(label,action);pad(b,15,0);surface(b,0x00000000,8);b.setTextColor(MINT);
-        add(bar,b,FIT,46,0);gap(bar,2);
+    private void option(LinearLayout bar,Glyph glyph,String label,Runnable action){
+        TextView b=tool(glyph,label,action);b.setTextColor(0xffd3d1cb);
+        b.setMinWidth(dp(66));b.setPadding(dp(9),dp(8),dp(9),dp(4));add(bar,b,FIT,58,0);
     }
     private void refresh(boolean autoplay){
         if(tools.getVisibility()==View.INVISIBLE)tools.setVisibility(View.VISIBLE);
         enabled(export,true);enabled(playButton,true);
         enabled(back,!undo.isEmpty());enabled(forward,!redo.isEmpty());
-        timeline.cut=cut;timeline.mark=-1;mark.setText("Mark start");mark.setTextColor(WHITE);
+        timeline.cut=cut;timeline.mark=-1;mark.setText("Mark start");stacked(mark,Glyph.MARK,20);mark.setTextColor(WHITE);
         timeline.getLayoutParams().height=dp(cut.music==null?116:145);timeline.requestLayout();
         for(Cut.Part p:cut.parts)analyze(p.uri,p.duration,true);
         if(cut.music!=null)analyze(cut.music,cut.musicDuration,false);
@@ -214,7 +218,7 @@ public final class Editor extends ExportScreen {
     };
     private void transport(){
         boolean live=player!=null&&player.getPlayWhenReady()&&player.getPlaybackState()!=Player.STATE_ENDED;
-        playButton.setText(live?"Ⅱ":"▶");playButton.setContentDescription(live?"Pause":"Play");
+        playButton.change(live?Glyph.PAUSE:Glyph.PLAY,live?"Pause":"Play");
         screen.removeCallbacks(tick);if(live)screen.post(tick);
         screen.setKeepScreenOn(live);
     }
@@ -280,11 +284,11 @@ public final class Editor extends ExportScreen {
         else toast("Move at least 0.1 seconds inside a clip");
     }
     private void clearMark(){
-        timeline.mark=-1;mark.setText("Mark start");mark.setTextColor(WHITE);position(pos);
+        timeline.mark=-1;mark.setText("Mark start");stacked(mark,Glyph.MARK,20);mark.setTextColor(WHITE);position(pos);
     }
     private void range(){
         if(timeline.mark<0){
-            timeline.mark=pos;mark.setText("Cut range");mark.setTextColor(0xffff918d);
+            timeline.mark=pos;mark.setText("Cut range");stacked(mark,Glyph.CUT,20);mark.setTextColor(0xffff918d);
             hint.setOnClickListener(v->clearMark());position(pos);return;
         }
         Cut next=cut.copy();
@@ -295,19 +299,19 @@ public final class Editor extends ExportScreen {
         int i=index();long start=cut.time(i),end=cut.time(i+1);
         Sheet s=new Sheet("Trim clip "+(i+1));
         s.label("Drag the timeline to the frame you want to keep. Choose which side to remove.");
-        s.action("Remove before cursor    "+stamp(pos-start),false,()->{
+        s.action(Glyph.PREVIOUS,"Remove before cursor    "+stamp(pos-start),false,()->{
             if(pos>=end||part().out-part().source(pos-start)<Cut.MIN_MS){toast("Keep at least 0.1 seconds");return;}
             s.close();Cut next=cut.copy();
             next.parts.get(i).in=part().source(pos-start);apply(next,start);
         });
-        s.action("Remove after cursor    "+stamp(end-pos),false,()->{
+        s.action(Glyph.FORWARD,"Remove after cursor    "+stamp(end-pos),false,()->{
             if(part().source(pos-start)-part().in<Cut.MIN_MS){toast("Keep at least 0.1 seconds");return;}
             s.close();Cut next=cut.copy();
             next.parts.get(i).out=part().source(pos-start);apply(next,Math.max(start,pos-1));
         });
         s.label("To shorten the entire timeline, remove all clips and frames on one side.");
-        s.action("Trim video start to cursor",false,()->trimMovie(s,0,pos,0));
-        s.action("Trim video end to cursor",false,()->trimMovie(s,pos,cut.duration(),Math.max(0,pos-1)));
+        s.action(Glyph.TRIM,"Trim video start to cursor",false,()->trimMovie(s,0,pos,0));
+        s.action(Glyph.TRIM,"Trim video end to cursor",false,()->trimMovie(s,pos,cut.duration(),Math.max(0,pos-1)));
         s.show();
     }
     private void trimMovie(Sheet s,long a,long b,long to){
@@ -336,7 +340,7 @@ public final class Editor extends ExportScreen {
         int[] values={3,500};
         s.slider("Threshold",19,2,n->Math.round(20*Math.log10((n+1)/255.0))+" dBFS",n->values[0]=n+1);
         s.slider("Minimum gap",17,2,n->(300+100*n)+" ms",n->values[1]=300+100*n);
-        s.action("Find gaps",true,()->{
+        s.action(Glyph.SILENCE,"Find gaps",true,()->{
             Cut next=cut.copy();int count=next.silence(timeline.peaks,values[0],values[1]);
             if(count==0){toast("No removable gaps found");return;}
             s.close();
@@ -394,7 +398,7 @@ public final class Editor extends ExportScreen {
         for(int scene=0;scene<script.scenes.size();scene++){
             if(takes.all(scene).stream().noneMatch(clip->clip.uri.equals(p.uri)))continue;
             String words=script.scenes.get(scene).words;
-            if(words.length()<=88)s.action("Use scene "+(scene+1)+" script",false,()->input.setText(words));
+            if(words.length()<=88)s.action(Glyph.SCRIPT,"Use scene "+(scene+1)+" script",false,()->input.setText(words));
             else{
                 s.label("Choose a phrase from scene "+(scene+1));
                 for(String phrase:phrases(words))s.action(phrase,false,()->input.setText(phrase));
@@ -428,8 +432,8 @@ public final class Editor extends ExportScreen {
         s.label("Background audio loops from the beginning to the end of the video.");
         s.slider("Music volume",100,next.musicVolume,n->n+"%",n->next.musicVolume=n);
         s.action("Apply volume",true,()->{s.close();apply(next,pos);});
-        s.action("Replace audio",false,()->{s.close();pick(MUSIC);});
-        s.action("Remove audio",false,()->{s.close();next.music=null;next.musicDuration=0;next.musicVolume=20;apply(next,pos);});
+        s.action(Glyph.MUSIC,"Replace audio",false,()->{s.close();pick(MUSIC);});
+        s.action(Glyph.DELETE,"Remove audio",false,()->{s.close();next.music=null;next.musicDuration=0;next.musicVolume=20;apply(next,pos);});
         s.show();
     }
     private void pick(int request){

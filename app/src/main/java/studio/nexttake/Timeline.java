@@ -62,7 +62,7 @@ final class Timeline extends View {
         int interval=pixels>.48*d?100:pixels>.18*d?250:pixels>.08*d?500:pixels>.04*d?1000:pixels>.02*d?2000:5000;
         for(long t=Math.max(0,time(0)/interval*interval);t<=Math.min(total,time(getWidth()));t+=interval){
             float x=x(t);
-            ink.setColor(0xff505962);ink.setStrokeWidth(d);c.drawLine(x,16*d,x,21*d,ink);
+            ink.setColor(0xff666562);ink.setStrokeWidth(d);c.drawLine(x,16*d,x,21*d,ink);
             if(t%(interval*2L)==0)label(c,t%1000==0?t/1000+"s":String.format(Locale.US,"%.1fs",t/1000f),x+2*d,12,MUTED);
         }
         int selected=cut.at(position);
@@ -74,7 +74,7 @@ final class Timeline extends View {
             if(l>getWidth())break;
             if(r>0){
                 c.save();c.clipRect(l,24*d,r,109*d);
-                ink.setColor(i==selected?0xff173a37:DIM);c.drawRoundRect(l,24*d,r,109*d,5*d,5*d,ink);
+                ink.setColor(i==selected?0xff403322:DIM);c.drawRoundRect(l,24*d,r,109*d,5*d,5*d,ink);
                 Bitmap[] thumbs=frames.get(p.uri);
                 if(thumbs!=null){
                     float step=30*d;
@@ -91,8 +91,8 @@ final class Timeline extends View {
                 byte[] data=peaks.get(p.uri);
                 if(p.volume==0||data==null||data.length==0)
                     label(c,p.volume==0?"Muted":data==null?"Reading…":"No audio",l+6*d,97,MUTED);
-                else wave(c,data,l,r,93,13,i==selected?MINT:0xff80a1af,t-Math.round(p.in*100.0/p.speed),p.speed/100f,0);
-                ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2*d);ink.setColor(i==selected?MINT:INK);
+                else wave(c,data,l,r,93,13,i==selected?AMBER:0xffb1afab,t-Math.round(p.in*100.0/p.speed),p.speed/100f,0);
+                ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2*d);ink.setColor(i==selected?AMBER:INK);
                 c.drawRoundRect(l+d,25*d,r-d,108*d,4*d,4*d,ink);ink.setStyle(Paint.Style.FILL);c.restore();
             }
             t=end;
@@ -104,18 +104,18 @@ final class Timeline extends View {
                     Cut.Part p=cut.parts.get(selected);
                     float delta=(float)((boundary-(edge<0?p.in:p.out))*100.0/p.speed*pixels);
                     float from=edge<0?l:r,to=from+delta;
-                    ink.setColor(delta*edge>0?0x8873e7bf:0xc00b0e10);
+                    ink.setColor(delta*edge>0?0x88ffc35c:0xc0101010);
                     c.drawRect(Math.min(from,to),24*d,Math.max(from,to),109*d,ink);
                     if(edge<0)l=to;else r=to;
                     label(c,String.format(Locale.US,"%.2fs",(edge<0?p.out-boundary:boundary-p.in)/(10f*p.speed)),
-                        Math.max(2*d,Math.min(to+11*d,getWidth()-48*d)),56,MINT);
+                        Math.max(2*d,Math.min(to+11*d,getWidth()-48*d)),56,AMBER);
                 }
                 handle(c,l+4*d);handle(c,r-4*d);
             }
         }
         if(cut.music!=null){
-            ink.setColor(0xff342758);c.drawRect(x(0),114*d,x(total),139*d,ink);
-            wave(c,peaks.get(cut.music),x(0),x(total),126,10,0xffccb0ff,0,1,cut.musicDuration);
+            ink.setColor(0xff29282d);c.drawRect(x(0),114*d,x(total),139*d,ink);
+            wave(c,peaks.get(cut.music),x(0),x(total),126,10,0xffd6c8f1,0,1,cut.musicDuration);
         }
         if(mark>=0){
             float a=x(mark),b=x(position);
@@ -127,7 +127,7 @@ final class Timeline extends View {
         c.drawRoundRect(center-4*d,2*d,center+4*d,12*d,2*d,2*d,ink);
     }
     private void handle(Canvas c,float mid){
-        ink.setColor(MINT);c.drawRoundRect(mid-5*d,35*d,mid+5*d,69*d,3*d,3*d,ink);
+        ink.setColor(AMBER);c.drawRoundRect(mid-5*d,35*d,mid+5*d,69*d,3*d,3*d,ink);
         ink.setColor(INK);ink.setStrokeWidth(d*1.7f);c.drawLine(mid,45*d,mid,59*d,ink);
     }
     private void chooseEdge(MotionEvent event){

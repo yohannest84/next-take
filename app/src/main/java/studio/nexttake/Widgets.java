@@ -10,8 +10,8 @@ import android.text.*;
 import java.util.function.*;
 
 abstract class Widgets extends Activity {
-    static final int WHITE=0xfff7fafb, MINT=0xff88f2d0, MUTED=0xffa6b1b9, DIM=0xff23292f,
-        INK=0xff0b0e10, PANEL=0xff14191e, RED=0xffff514e;
+    static final int WHITE=0xfffaf9f6, AMBER=0xffffc35c, MUTED=0xffb2b0ab, DIM=0xff2b2b2b,
+        INK=0xff101010, PANEL=0xff1c1c1c, EDGE=0xff353535, RED=0xffff493d;
     static final int FULL=-1, FIT=-2, CENTER=Gravity.CENTER;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable shape(int bg,int radius) {
@@ -44,67 +44,69 @@ abstract class Widgets extends Activity {
     }
     void single(TextView v) { v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END); }
     TextView button(String s,Runnable action) {
-        TextView v=text(s,14,WHITE,true);v.setGravity(CENTER);single(v);pad(v,10,10);
-        surface(v,DIM,14);v.setMinHeight(dp(46));v.setOnClickListener(x->action.run());return v;
+        TextView v=new Action();v.setText(s);v.setTextSize(14);v.setTextColor(WHITE);v.setGravity(CENTER);single(v);pad(v,10,10);
+        surface(v,DIM,9);v.setMinHeight(dp(46));v.setOnClickListener(x->action.run());return v;
     }
     TextView primary(String s,Runnable action) {
-        TextView v=button(s,action);v.setTextColor(INK);surface(v,MINT,14);return v;
+        TextView v=button(s,action);v.setTextColor(INK);surface(v,AMBER,9);return v;
     }
     void enabled(View v,boolean on) {v.setEnabled(on);v.setAlpha(on?1:.38f);}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    // Keep the label and icon centered as a pair, even in a weighted row.
+    // The app uses platform Material activities and widgets, including their ripple and text metrics.
+    @android.annotation.SuppressLint("AppCompatCustomView")
+    final class Action extends TextView {
+        Glyph symbol;
+        int size;
+        final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Action(){
+            super(Widgets.this);setIncludeFontPadding(false);
+            setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        }
+        protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            if(symbol==null)return;
+            float x=getWidth()/2f;
+            if(length()>0 && getLayout()!=null)
+                x=getCompoundPaddingLeft()+getLayout().getLineLeft(0)-dp(6)-size/2f;
+            symbol.draw(canvas,brush,x,getHeight()/2f,size,getCurrentTextColor());
+        }
+    }
+    TextView inline(TextView b,Glyph glyph,int size){
+        Action v=(Action)b;v.symbol=glyph;v.size=dp(size);
+        v.setPadding(v.length()>0?dp(size+11):0,0,v.length()>0?dp(5):0,0);v.invalidate();
+        return b;
+    }
+    TextView stacked(TextView b,Glyph glyph,int size){
+        b.setCompoundDrawables(null,glyph.drawable(b,dp(size)),null,null);
+        b.setCompoundDrawablePadding(dp(3));b.setGravity(CENTER);
+        b.setSingleLine(false);b.setMaxLines(1);b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setPadding(dp(1),dp(7),dp(1),dp(3));b.setTextSize(11);surface(b,0,7);return b;
+    }
+    void rule(LinearLayout box){
+        View v=new View(this);v.setBackgroundColor(EDGE);box.addView(v,new LinearLayout.LayoutParams(FULL,1));
+    }
     class Icon extends View {
-        String kind;
+        Glyph glyph;
+        int tint=WHITE;
+        boolean stopping;
+        void change(Glyph next,String label){
+            glyph=next;setContentDescription(label);setTooltipText(label);invalidate();
+        }
         final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
-        Icon(String name,String desc,Runnable click) {
-            super(Widgets.this);kind=name;setContentDescription(desc);
-            surface(this,0,22);setOnClickListener(v->click.run());
-            pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
+        Icon(Glyph glyph,String desc,Runnable click){
+            super(Widgets.this);this.glyph=glyph;setContentDescription(desc);setTooltipText(desc);
+            surface(this,0,24);setOnClickListener(v->click.run());
         }
-        void line(Canvas c,float a,float b,float x,float y){c.drawLine(a,b,x,y,pen);}
-        void path(Canvas c,float... p){
-            Path z=new Path();z.moveTo(p[0],p[1]);for(int i=2;i<p.length;i+=2)z.lineTo(p[i],p[i+1]);c.drawPath(z,pen);
-        }
-        protected void onDraw(Canvas c) {
+        protected void onDraw(Canvas c){
             super.onDraw(c);
-            c.translate(getWidth()/2f,getHeight()/2f);
-            if(kind.equals("rec")||kind.equals("stop")) {
-                float r=Math.min(getWidth(),getHeight())*.46f;
-                pen.setColor(WHITE);pen.setStrokeWidth(dp(3));pen.setStyle(Paint.Style.STROKE);
-                c.drawCircle(0,0,r,pen);
-                pen.setColor(RED);pen.setStyle(Paint.Style.FILL);
-                if(kind.equals("rec")) c.drawCircle(0,0,r-dp(5),pen);
-                else {float d=r*.42f;c.drawRoundRect(-d,-d,d,d,dp(5),dp(5),pen);}
-                return;
-            }
-            c.scale(dp(23)/24f,dp(23)/24f);c.translate(-12,-12);
-            pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(1.8f);pen.setColor(WHITE);
-            switch(kind) {
-                case "script" -> {
-                    c.drawRoundRect(4,2,20,22,3,3,pen);
-                    for(int y=7;y<=17;y+=5)line(c,8,y,y==17?12:16,y);
-                }
-                case "takes" -> {
-                    c.drawRoundRect(2,6,22,21,3,3,pen);line(c,6,2,18,2);
-                    pen.setStyle(Paint.Style.FILL);path(c,10,10,16,13.5f,10,17,10,10);
-                }
-                case "tune" -> {
-                    for(int i=0;i<3;i++){
-                        int x=i==1?15:8,y=5+7*i;
-                        line(c,2,y,x-2,y);line(c,x+2,y,22,y);c.drawCircle(x,y,2.2f,pen);
-                    }
-                }
-                case "flip" -> {
-                    c.drawArc(3,3,21,21,195,125,false,pen);path(c,20,2,20,8,14,8);
-                    c.drawArc(3,3,21,21,15,125,false,pen);path(c,4,22,4,16,10,16);
-                    c.drawCircle(12,12,2,pen);
-                }
-                case "grid" -> {
-                    c.drawRoundRect(2,2,22,22,3,3,pen);
-                    for(int p:new int[]{9,15}){line(c,p,2,p,22);line(c,2,p,22,p);}
-                }
-                case "close" -> {line(c,5,5,19,19);line(c,19,5,5,19);}
-                case "edit" -> {path(c,3,21,4,16,17,3,21,7,8,20,3,21);line(c,14,6,18,10);}
-            }
+            float x=getWidth()/2f,y=getHeight()/2f;
+            if(glyph!=Glyph.RECORD){glyph.draw(c,pen,x,y,dp(22),isSelected()?AMBER:tint);return;}
+            float r=Math.min(x,y)*.89f;
+            pen.setColor(WHITE);pen.setStrokeWidth(dp(2.5f));pen.setStyle(Paint.Style.STROKE);
+            c.drawCircle(x,y,r,pen);pen.setColor(RED);pen.setStyle(Paint.Style.FILL);
+            if(!stopping)c.drawCircle(x,y,r-dp(6),pen);
+            else{float d=r*.43f;c.drawRoundRect(x-d,y-d,x+d,y+d,dp(5),dp(5),pen);}
         }
     }
     class Sheet {
@@ -118,9 +120,11 @@ abstract class Widgets extends Activity {
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(.35f);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            wrap.setBackground(shape(PANEL,24));pad(wrap,18,12);
+            wrap.setBackground(shape(PANEL,18));pad(wrap,18,10);
+            View handle=new View(Widgets.this);handle.setBackground(shape(0xff575757,2));
+            LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(dp(35),dp(4));grip.gravity=CENTER;wrap.addView(handle,grip);
             LinearLayout bar=row();TextView h=text(title,20,WHITE,true);single(h);
-            add(bar,h,0,48,1);add(bar,new Icon("close","Close",this::close),46,46,0);
+            add(bar,h,0,48,1);add(bar,new Icon(Glyph.CLOSE,"Close",this::close),46,46,0);
             add(wrap,bar,FULL,48,0);
             ScrollView scroll=new ScrollView(Widgets.this);scroll.addView(box);
             add(wrap,scroll,FULL,FIT,1);
@@ -142,13 +146,23 @@ abstract class Widgets extends Activity {
         }
         void label(String s) {TextView t=text(s,13,MUTED,true);t.setPadding(0,dp(14),0,dp(9));box.addView(t);}
         void action(String name,boolean selected,Runnable run) {
-            TextView b=selected?primary(name,run):button(name,run);b.setGravity(Gravity.CENTER_VERTICAL);
-            add(box,b,FULL,48,0);gap(box,6);
+            action(selected?Glyph.CHECK:null,name,selected,run);
+        }
+        void action(Glyph glyph,String name,boolean selected,Runnable run){
+            TextView b=button(name,run);b.setGravity(Gravity.CENTER_VERTICAL);
+            pad(b,13,0);surface(b,selected?0xff382e20:DIM,9);b.setTextColor(selected?AMBER:WHITE);
+            if(glyph!=null){
+                b.setCompoundDrawablePadding(dp(12));
+                b.setCompoundDrawables(glyph.drawable(b,dp(19)),null,null,null);
+            }
+            add(box,b,FULL,48,0);gap(box,5);
         }
         void slider(String label,int max,int pos,IntFunction<String> format,IntConsumer change) {
             TextView v=text(label+"    "+format.apply(pos),15,WHITE,true);add(box,v,FULL,34,0);
             SeekBar s=new SeekBar(Widgets.this);s.setMax(max);s.setProgress(pos);
             s.setContentDescription(label);
+            android.content.res.ColorStateList accent=android.content.res.ColorStateList.valueOf(AMBER);
+            s.setProgressTintList(accent);s.setThumbTintList(accent);
             s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                 public void onStartTrackingTouch(SeekBar b){}
                 public void onStopTrackingTouch(SeekBar b){}

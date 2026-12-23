@@ -49,7 +49,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private LinearLayout card,zoomRow;
     private ScrollView reader;
     private TextView title,clock,lines,scene,indicator,feedback,back,next,notice,mini,changeType;
-    private Icon record,flip;
+    private Icon record,flip,guide;
     private final TextView[] values=new TextView[6];
     private final String[] labels={"ISO","SHUTTER","EV","WB","FOCUS","LUT"};
     private Script script;
@@ -233,21 +233,23 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         });
         LinearLayout stack=column();root.addView(stack,new FrameLayout.LayoutParams(FULL,FULL));
         LinearLayout header=row();pad(header,8,0);add(stack,header,FULL,compact?46:52,0);
-        add(header,new Icon("script","Scripts",this::scripts),42,44,0);
+        add(header,new Icon(Glyph.SCRIPT,"Scripts",this::scripts),42,44,0);
         title=text("",16,WHITE,true);single(title);title.setOnClickListener(v->scripts());add(header,title,0,44,1);
         clock=text("00:00",14,MUTED,true);clock.setTypeface(Typeface.MONOSPACE);
-        clock.setGravity(CENTER);add(header,clock,68,44,0);
-        TextView review=button("Review",this::review);review.setTextColor(MINT);
-        pad(review,4,0);add(header,review,74,40,0);
-        add(header,new Icon("tune","Camera settings",this::settings),42,44,0);
-        stage=new FrameLayout(this);stage.setBackgroundColor(0xff050708);add(stack,stage,FULL,0,1);
+        clock.setTextSize(12);clock.setGravity(CENTER);clock.setCompoundDrawablePadding(dp(4));
+        clock.setCompoundDrawables(Glyph.TIMER.drawable(clock,dp(15)),null,null,null);
+        add(header,clock,66,44,0);
+        TextView review=inline(button("Review",this::review),Glyph.REVIEW,18);
+        surface(review,0,8);review.setTextSize(13);add(header,review,84,44,0);
+        add(header,new Icon(Glyph.SETTINGS,"Camera settings",this::settings),42,44,0);
+        stage=new FrameLayout(this);stage.setBackgroundColor(0xff050505);add(stack,stage,FULL,0,1);
         frame=new FrameLayout(this);stage.addView(frame,new FrameLayout.LayoutParams(FULL,FULL,CENTER));
         preview=new TextureView(this);preview.setSurfaceTextureListener(this);frame.addView(preview);
         grid=new Monitor(preview);grid.thirds=gridOn;
         grid.histogram=prefs.getBoolean("histogram",false);grid.safe=prefs.getBoolean("safe",false);
         frame.addView(grid);
         View target=new View(this);
-        GradientDrawable circle=shape(0,30);circle.setStroke(dp(2),MINT);
+        GradientDrawable circle=shape(0,30);circle.setStroke(dp(2),AMBER);
         target.setBackground(circle);target.setVisibility(View.GONE);
         frame.addView(target,new FrameLayout.LayoutParams(dp(50),dp(50)));
         grid.setContentDescription("Tap subject to focus");
@@ -282,12 +284,14 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         FrameLayout.LayoutParams cardPos=new FrameLayout.LayoutParams(FULL,FIT,Gravity.TOP);
         cardPos.setMargins(dp(12),dp(10),dp(12),0);stage.addView(card,cardPos);
         LinearLayout info=row();info.setPadding(dp(16),0,dp(4),0);
-        indicator=text("",12,MINT,true);indicator.setLetterSpacing(.05f);add(info,indicator,FIT,40,0);gap(info,10);
+        indicator=text("",12,AMBER,true);indicator.setLetterSpacing(.05f);add(info,indicator,FIT,40,0);gap(info,10);
         scene=text("",13,WHITE,true);single(scene);add(info,scene,0,40,1);
-        takeCount=text("",12,MINT,true);pad(takeCount,6,0);add(info,takeCount,FIT,40,0);
+        takeCount=text("",12,MUTED,true);
+        takeCount.setCompoundDrawables(Glyph.TAKES.drawable(takeCount,dp(15)),null,null,null);
+        takeCount.setCompoundDrawablePadding(dp(4));pad(takeCount,5,0);add(info,takeCount,FIT,40,0);
         info.setOnClickListener(v->scenes());
         changeType=button("Aa",this::type);changeType.setTextSize(16);pad(changeType,0,0);surface(changeType,0,12);
-        add(info,changeType,42,40,0);add(info,new Icon("edit","Edit script",()->{if(idle())edit(raw,false);}),40,40,0);
+        add(info,changeType,42,40,0);add(info,new Icon(Glyph.EDIT,"Edit script",()->{if(idle())edit(raw,false);}),40,40,0);
         add(card,info,FULL,40,0);
         reader=new ScrollView(this);reader.setVerticalScrollBarEnabled(true);reader.setScrollbarFadingEnabled(false);
         lines=text("",24,WHITE,true);lines.setLineSpacing(dp(2),1.04f);lines.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
@@ -296,52 +300,57 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
         badges=row();strip.addView(badges);
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(FULL,dp(34));pp.setMargins(dp(12),dp(5),dp(12),dp(8));card.addView(strip,pp);
-        mini=button("Cue",()->{card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);});
+        mini=inline(button("Cue",()->{card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);}),Glyph.SCRIPT,18);
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(FIT,dp(44),Gravity.TOP|Gravity.START);
         mp.setMargins(dp(12),dp(12),0,0);stage.addView(mini,mp);mini.setVisibility(View.GONE);
         LinearLayout tools=row();pad(tools,13,0);
         FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(FULL,dp(46),Gravity.BOTTOM);tp.bottomMargin=dp(10);stage.addView(tools,tp);
-        Icon guide=new Icon("grid","Toggle thirds grid",()->{
+        guide=new Icon(Glyph.GRID,"Toggle thirds grid",()->{
             gridOn=!gridOn;grid.thirds=gridOn;grid.invalidate();prefs.edit().putBoolean("grid",gridOn).apply();
+            guide.setSelected(gridOn);
         });
-        surface(guide,0xb0111518,24);add(tools,guide,44,44,0);
+        guide.setSelected(gridOn);surface(guide,0xc4141414,24);add(tools,guide,44,44,0);
         zoomRow=row();zoomRow.setGravity(CENTER);add(tools,zoomRow,0,44,1);
-        flip=new Icon("flip","Switch front and rear camera",this::flip);surface(flip,0xb0111518,24);add(tools,flip,44,44,0);
+        flip=new Icon(Glyph.FLIP,"Switch front and rear camera",this::flip);surface(flip,0xc4141414,24);add(tools,flip,44,44,0);
         LinearLayout pro=row();pro.setGravity(CENTER);pad(pro,13,0);
         lensButton=button("Lens",this::lenses);format=button("Format",this::formatOptions);
         assistButton=button("Assist",this::assists);
+        inline(lensButton,Glyph.LENS,17);inline(format,Glyph.VIDEO,17);inline(assistButton,Glyph.EYE,17);
         for(TextView b:new TextView[]{lensButton,format,assistButton}){
-            b.setTextSize(12);pad(b,3,0);surface(b,0xd014191e,13);
+            b.setTextSize(12);b.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,TypedValue.COMPLEX_UNIT_SP);
+            surface(b,0xda151515,8);
             if(b!=lensButton)gap(pro,6);
             add(pro,b,0,40,b==format?1.65f:1);
         }
         FrameLayout.LayoutParams pr=new FrameLayout.LayoutParams(FULL,dp(40),Gravity.BOTTOM);
         pr.bottomMargin=dp(64);stage.addView(pro,pr);
-        feedback=text("",14,INK,true);pad(feedback,16,9);feedback.setBackground(shape(MINT,20));feedback.setVisibility(View.GONE);
+        feedback=text("",14,INK,true);pad(feedback,16,9);feedback.setBackground(shape(AMBER,20));feedback.setVisibility(View.GONE);
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(FIT,FIT,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         fp.bottomMargin=dp(110);stage.addView(feedback,fp);
         attachDials();
         LinearLayout controls=row();pad(controls,5,0);controls.setBackgroundColor(PANEL);
-        add(stack,controls,FULL,compact?52:62,0);
+        add(stack,controls,FULL,compact?58:70,0);
+        Glyph[] dials={Glyph.ISO,Glyph.SHUTTER,Glyph.EV,Glyph.WB,Glyph.FOCUS,Glyph.LUT};
         for(int i=0;i<6;i++) {
             int tab=i;LinearLayout cell=column();cell.setGravity(CENTER);surface(cell,0,10);
-            TextView n=text(labels[i],10,MUTED,true);n.setLetterSpacing(.04f);n.setGravity(CENTER);cell.addView(n);gap(cell,3);
+            TextView n=text(labels[i],9,MUTED,true);n.setLetterSpacing(.07f);n.setGravity(CENTER);
+            n.setCompoundDrawables(null,dials[i].drawable(n,dp(compact?15:18)),null,null);
+            n.setCompoundDrawablePadding(dp(3));cell.addView(n);gap(cell,1);
             values[i]=text("Auto",13,WHITE,true);single(values[i]);values[i].setGravity(CENTER);
             values[i].setAutoSizeTextTypeUniformWithConfiguration(9,13,1,TypedValue.COMPLEX_UNIT_SP);
             add(cell,values[i],FULL,19,0);cell.setOnClickListener(v->control(tab));
             cell.setContentDescription(labels[i]+", swipe up or down to adjust, hold to reset");
             new Scrub(cell,side->dial(tab,side),display,()->auto(tab));
-            View grip=new View(this);grip.setBackground(shape(0x609eb9b4,2));gap(cell,3);add(cell,grip,14,2,0);
             add(controls,cell,0,FULL,1);
         }
-        LinearLayout deck=row();pad(deck,16,0);add(stack,deck,FULL,compact?86:108,0);
-        back=button("‹  Prev",this::previous);add(deck,back,0,52,1);gap(deck,15);
-        record=new Icon("rec","Record",this::record);add(deck,record,compact?76:84,compact?76:84,0);
-        gap(deck,15);next=button("Next  ›",this::next);add(deck,next,0,52,1);
+        LinearLayout deck=row();pad(deck,16,0);add(stack,deck,FULL,compact?80:100,0);
+        back=button("Previous",this::previous);add(deck,back,0,52,1);gap(deck,15);
+        record=new Icon(Glyph.RECORD,"Record",this::record);add(deck,record,compact?76:84,compact?76:84,0);
+        gap(deck,15);next=button("Next",this::next);add(deck,next,0,52,1);
     }
 
     private void style(){
-        card.setBackground(shape((shade*255/100<<24)|0x090e13,19));
+        card.setBackground(shape((shade*255/100<<24)|0x101010,12));
         lines.setTextSize(font);lines.setGravity(center?CENTER:Gravity.START);
         int height=stage.getHeight();
         int max=Math.max(dp(42),height-dp(214));
@@ -364,23 +373,26 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     }
     private void refresh(){
         boolean busy=state!=State.IDLE, recording=state==State.LIVE||state==State.HOLD;
-        record.kind=busy?"stop":"rec";record.invalidate();
+        record.stopping=busy;record.invalidate();record.setTooltipText(null);
         record.setContentDescription(state==State.COUNT?"Cancel countdown":busy?"Stop":"Record");
         enabled(record,ready && (recording||!busy||state==State.COUNT));
-        back.setText(recording?(state==State.HOLD?"Resume":"Pause"):"‹  Prev");
+        back.setText(recording?(state==State.HOLD?"Resume":"Pause"):"Previous");
+        stacked(back,recording?(state==State.HOLD?Glyph.PLAY:Glyph.PAUSE):Glyph.PREVIOUS,23);
         enabled(back,recording || (!busy && index>0));
         boolean last=index==script.scenes.size()-1;
-        next.setText(last?busy?"Scenes":"Review":"Next  ›");next.setTextColor(MINT);
+        next.setText(last?busy?"Scenes":"Review":"Next");next.setTextColor(WHITE);
+        stacked(next,last?(busy?Glyph.SCENES:Glyph.REVIEW):Glyph.FORWARD,23);
         enabled(next,!busy || state==State.HOLD || state==State.LIVE);
         enabled(flip,!busy && lenses.size()>1);
         clock.setTextColor(busy?RED:MUTED);
         if(!busy)clock.setText(mic() && !config.silent?"00:00":"MUTE");
         grid.audio=state==State.LIVE && mic() && !config.silent?camera:null;grid.invalidate();
-        if(state==State.HOLD)clock.setTextColor(MINT);
+        if(state==State.HOLD)clock.setTextColor(AMBER);
         updateCounts();style();readouts();
     }
     private void updateCounts(){
         int current=count(project,index);
+        takeCount.setTextColor(current>0?AMBER:MUTED);
         takeCount.setText(current==1?"1 take":current+" takes");
         badges.removeAllViews();
         for(int i=0;i<script.scenes.size();i++){
@@ -390,8 +402,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
             });
             badge.setTextSize(12);pad(badge,10,0);
             badge.setContentDescription("Scene "+(i+1)+", "+n+(n==1?" take":" takes"));
-            surface(badge,i==index?MINT:n>0?0xff143931:0x95323b42,9);
-            badge.setTextColor(i==index?INK:n>0?MINT:MUTED);
+            surface(badge,i==index?AMBER:n>0?0xff403322:0x99343434,6);
+            badge.setTextColor(i==index?INK:n>0?AMBER:MUTED);
             add(badges,badge,FIT,33,0);gap(badges,5);
         }
         strip.post(()->{
@@ -403,13 +415,13 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         if(size!=null)format.setText((size.getHeight()==2160?"4K":size.getHeight()+"p")+" · "+config.fps+" · "+(config.hevc?"HEVC":"AVC"));
         lensButton.setText(lens!=null && lens.physical!=null?"Lens · fixed":"Lens");
         assistButton.setText(new String[]{"Assist","Zebra","False color","Peaking"}[assist]);
-        assistButton.setTextColor(assist==0?WHITE:MINT);
+        assistButton.setTextColor(assist==0?WHITE:AMBER);
         String[] info={config.manual?""+config.iso:autoIso==0?"Auto":"A "+autoIso,config.manual?(config.angle>0?Math.round(config.angle)+"°":"1/"+config.shutter):autoSpeed==0?"Auto":"A 1/"+autoSpeed,
             config.manual?"—":config.locked?"Lock":String.format(Locale.US,"%+.1f",lens==null?0f:config.ev*lens.step),
             wbName(config.wb),config.focus<0?(lens!=null && lens.near==0 && lens.af!=null && lens.af.length==1?"Fixed":"Auto"):diopter(config.focus),grade.name};
         for(int i=0;i<6;i++){
             values[i].setText(info[i]);
-            values[i].setTextColor(info[i].matches("Auto|Clean|Fixed|—|[+]0.0|A .*")?WHITE:MINT);
+            values[i].setTextColor(info[i].matches("Auto|Clean|Fixed|—|[+]0.0|A .*")?WHITE:AMBER);
         }
         if(stopsBar!=null && builtLens==lens){
             for(int i=0;i<stopsBar.getChildCount();i++){
@@ -417,14 +429,14 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 if(!(stop.getTag() instanceof Float ratio))continue;
                 boolean on=Math.abs(ratio-config.zoom)<.01;
                 if(on!=stop.isSelected()){
-                    stop.setSelected(on);surface(stop,on?MINT:0,24);stop.setTextColor(on?INK:WHITE);
+                    stop.setSelected(on);surface(stop,on?AMBER:0,24);stop.setTextColor(on?INK:WHITE);
                 }
             }
             return;
         }
         builtLens=lens;
         zoomRow.removeAllViews();
-        LinearLayout choices=stopsBar=row();choices.setBackground(shape(0xb0111518,23));pad(choices,3,2);
+        LinearLayout choices=stopsBar=row();choices.setBackground(shape(0xc4141414,23));pad(choices,3,2);
         if(lens!=null){
             ArrayList<Float> stops=new ArrayList<>(lens.stops);
             if(stops.size()>4)stops.removeIf(f->f==3f);
@@ -433,7 +445,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 TextView v=button(Lens.ratio(f),()->{config.zoom=f;apply();});
                 v.setTag(f);new Scrub(v,side->zoomDial(),display,this::lenses);
                 pad(v,0,0);v.setTextSize(12);boolean on=Math.abs(f-config.zoom)<.01;
-                v.setSelected(on);surface(v,on?MINT:0,24);v.setTextColor(on?INK:WHITE);add(choices,v,42,38,0);
+                v.setSelected(on);surface(v,on?AMBER:0,24);v.setTextColor(on?INK:WHITE);add(choices,v,42,38,0);
             }
         }
         zoomRow.addView(choices);
@@ -506,8 +518,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         s.slider("Text size",28,font-16,n->""+(16+n),n->{font=16+n;style();});
         s.slider("Background",95,shade,n->n+"%",n->{shade=n;style();});
         s.slider("Visible lines",7,rows-1,n->""+(n+1),n->{rows=n+1;style();});
-        s.action(center?"Align left":"Center text",false,()->{center=!center;style();s.close();});
-        s.action("Hide prompt",false,()->{card.setVisibility(View.GONE);mini.setVisibility(View.VISIBLE);s.close();});
+        s.action(center?Glyph.ALIGN:Glyph.CENTER,center?"Align left":"Center text",false,()->{center=!center;style();s.close();});
+        s.action(Glyph.HIDE,"Hide prompt",false,()->{card.setVisibility(View.GONE);mini.setVisibility(View.VISIBLE);s.close();});
         s.dialog.setOnDismissListener(d->prefs.edit().putInt("font",font).putInt("shade",shade).putInt("rows",rows).putBoolean("center",center).apply());
         s.show();
     }
@@ -520,22 +532,22 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 index=pos;showScene();s.close();
             });
         }
-        if(state==State.IDLE)s.action("Review scenes",true,()->{s.close();review();});
-        if(state==State.IDLE)s.action("Open scripts",false,()->{s.close();scripts();});
+        if(state==State.IDLE)s.action(Glyph.REVIEW,"Review scenes",true,()->{s.close();review();});
+        if(state==State.IDLE)s.action(Glyph.SCRIPT,"Open scripts",false,()->{s.close();scripts();});
         s.show();
     }
     private void scripts(){
         if(!idle())return;
         Sheet s=new Sheet("Scripts");
-        s.action("View scenes   ·   "+script.scenes.size(),true,()->{s.close();scenes();});
-        s.action("Edit current script",false,()->{s.close();edit(raw,false);});
-        s.action("New script or paste",false,()->{s.close();edit("",true);});
-        s.action("Import from files",false,()->{s.close();pick(OPEN_SCRIPT);});
+        s.action(Glyph.SCENES,"View scenes   ·   "+script.scenes.size(),true,()->{s.close();scenes();});
+        s.action(Glyph.EDIT,"Edit current script",false,()->{s.close();edit(raw,false);});
+        s.action(Glyph.PLUS,"New script or paste",false,()->{s.close();edit("",true);});
+        s.action(Glyph.FOLDER,"Import from files",false,()->{s.close();pick(OPEN_SCRIPT);});
         String source=prefs.getString("source."+project,null);
-        if(source!=null)s.action("Refresh from linked file",false,()->{
+        if(source!=null)s.action(Glyph.RESET,"Refresh from linked file",false,()->{
             s.close();readDocument(OPEN_SCRIPT,Uri.parse(source),true);
         });
-        s.action("Export script",false,()->{
+        s.action(Glyph.EXPORT,"Export script",false,()->{
             s.close();export=raw;
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("text/plain").putExtra(Intent.EXTRA_TITLE,script.slug()+".txt"),SAVE_SCRIPT);
@@ -548,7 +560,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         for(String id:ids) {
             String data=prefs.getString("script."+id,Script.SAMPLE);
             Script other=new Script(data);
-            s.action(other.title+"   ·   "+other.scenes.size()+" scenes",id.equals(project),()->{
+            s.action(Glyph.SCRIPT,other.title+"   ·   "+other.scenes.size()+" scenes",id.equals(project),()->{
                 load(id,data);s.close();
             });
         }
@@ -589,7 +601,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 if(split)toast("Saved a new version. Earlier takes stay with the original.");
             }catch(IllegalArgumentException e){field.setError(e.getMessage());}
         });
-        add(s.wrap,save,FULL,48,0);s.show();
+        inline(save,Glyph.CHECK,19);add(s.wrap,save,FULL,48,0);s.show();
     }
 
     private void pick(int code){
@@ -663,14 +675,14 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
             threshold=n+60;prefs.edit().putInt("threshold",threshold).apply();monitor();
         });
         s.label("False color marks deep shadows purple, midtones green and pink, and bright highlights yellow and red.");
-        s.action("Luma histogram",grid.histogram,()->{
+        s.action(Glyph.ISO,"Luma histogram",grid.histogram,()->{
             grid.histogram=!grid.histogram;prefs.edit().putBoolean("histogram",grid.histogram).apply();grid.invalidate();s.close();
         });
-        s.action("Vertical social safe area",grid.safe,()->{
+        s.action(Glyph.CROP,"Vertical social safe area",grid.safe,()->{
             grid.safe=!grid.safe;prefs.edit().putBoolean("safe",grid.safe).apply();grid.invalidate();s.close();
         });
-        s.action("Rule of thirds",grid.thirds,()->{
-            grid.thirds=gridOn=!gridOn;prefs.edit().putBoolean("grid",gridOn).apply();grid.invalidate();s.close();
+        s.action(Glyph.GRID,"Rule of thirds",grid.thirds,()->{
+            grid.thirds=gridOn=!gridOn;guide.setSelected(gridOn);prefs.edit().putBoolean("grid",gridOn).apply();grid.invalidate();s.close();
         });
         s.show();
     }
@@ -714,11 +726,11 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                 s.close();refresh();
             });
         }
-        if(lens.wbLock)s.action("Lock auto WB when recording",config.lockWbOnRecord,()->{
+        if(lens.wbLock)s.action(Glyph.LOCK,"Lock auto WB when recording",config.lockWbOnRecord,()->{
             config.lockWbOnRecord=!config.lockWbOnRecord;
             prefs.edit().putBoolean("lockWb",config.lockWbOnRecord).apply();s.close();
         });
-        s.action("Mirror front camera in saved video",mirror,()->{
+        s.action(Glyph.FLIP,"Mirror front camera in saved video",mirror,()->{
             mirror=!mirror;prefs.edit().putBoolean("mirror",mirror).apply();monitor();s.close();
         });
         s.label("Anti-flicker   ·   Auto exposure");
@@ -738,18 +750,18 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private void settings(){
         Sheet s=new Sheet("Camera settings");
         if(lens!=null) {
-            s.action(lens.name+"    ·    "+Lens.ratio(config.zoom),false,()->{s.close();lenses();});
-            s.action("Recording format & audio",false,()->{s.close();formatOptions();});
-            s.action("Monitor & exposure guides",false,()->{s.close();assists();});
-            if(lens.torch)s.action("Torch    "+(config.light?"On":"Off"),config.light,()->{config.light=!config.light;apply();s.close();});
-            if(lens.stabilized)s.action("Video stabilization    "+(config.steady?"On":"Off"),config.steady,()->{config.steady=!config.steady;apply();s.close();});
-            s.action("Reset camera and color",false,()->{config=new Lens.Settings();prefs.edit().remove("fps").remove("hevc").remove("mbps").remove("lockWb").apply();intensity=100;setGrade(Look.preset(0));apply();s.close();});
+            s.action(Glyph.LENS,lens.name+"    ·    "+Lens.ratio(config.zoom),false,()->{s.close();lenses();});
+            s.action(Glyph.VIDEO,"Recording format & audio",false,()->{s.close();formatOptions();});
+            s.action(Glyph.EYE,"Monitor & exposure guides",false,()->{s.close();assists();});
+            if(lens.torch)s.action(Glyph.BOLT,"Torch    "+(config.light?"On":"Off"),config.light,()->{config.light=!config.light;apply();s.close();});
+            if(lens.stabilized)s.action(Glyph.FOCUS,"Video stabilization    "+(config.steady?"On":"Off"),config.steady,()->{config.steady=!config.steady;apply();s.close();});
+            s.action(Glyph.RESET,"Reset camera and color",false,()->{config=new Lens.Settings();prefs.edit().remove("fps").remove("hevc").remove("mbps").remove("lockWb").apply();intensity=100;setGrade(Look.preset(0));apply();s.close();});
         }
         s.slider("Countdown",10,delay,n->n==0?"Off":n+" s",n->{delay=n;prefs.edit().putInt("delay",delay).apply();});
-        s.action("Teleprompter",false,()->{s.close();type();});
+        s.action(Glyph.TEXT,"Teleprompter",false,()->{s.close();type();});
         s.label("Swipe up or down on a value to adjust it. Hold to reset. Swipe sideways on WB for tint, LUT for strength or Aa for opacity.");
         s.label("Volume up starts or stops a take. Volume down advances the cue. Pause and Next keep scenes in one file under the starting scene.");
-        if(!mic() || !granted(Manifest.permission.CAMERA))s.action("Manage permissions",false,()->{s.close();permissions();});
+        if(!mic() || !granted(Manifest.permission.CAMERA))s.action(Glyph.LOCK,"Manage permissions",false,()->{s.close();permissions();});
         s.label("Next Take   /   1.2");
         s.show();
     }
@@ -757,7 +769,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         if(lens==null)return;
         Sheet s=new Sheet("Lens & zoom");
         s.label("Auto lens allows optical switching. A fixed lens requests a specific camera module.");
-        for(Lens l:lenses)s.action(l.name,l==lens,()->{if(idle()){s.close();changeLens(l);}});
+        for(Lens l:lenses)s.action(Glyph.LENS,l.name,l==lens,()->{if(idle()){s.close();changeLens(l);}});
         if(lens.minZoom<lens.maxZoom) {
             s.label("Zoom can be digital. Android controls optical switching on multi-lens cameras.");
             double base=Math.log(lens.maxZoom/lens.minZoom);
@@ -1038,10 +1050,10 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         String[] desc={"Original","Warm highlights","Cool shadows","Black and white","Soft contrast"};
         for(int i=0;i<Look.NAMES.length;i++){
             int pos=i;
-            s.action(Look.NAMES[i]+"     ·     "+desc[i],grade.name.equals(Look.NAMES[i]),()->{setGrade(Look.preset(pos));s.close();});
+            s.action(Glyph.LUT,Look.NAMES[i]+"     ·     "+desc[i],grade.name.equals(Look.NAMES[i]),()->{setGrade(Look.preset(pos));s.close();});
         }
         if(custom!=null)s.action("Custom",grade==custom,()->{setGrade(custom);s.close();});
-        s.action("Import 3D .cube file",false,()->{if(idle()){s.close();pick(OPEN_LOOK);}});
+        s.action(Glyph.IMPORT,"Import 3D .cube file",false,()->{if(idle()){s.close();pick(OPEN_LOOK);}});
         s.show();
     }
 }

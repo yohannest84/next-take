@@ -6,6 +6,10 @@ A portrait Android camera and scene-by-scene teleprompter for talking-head video
 - [Download the desktop editor](desktop/NextTake.html) and open it locally in a browser. No server is needed.
 - [Try the sample script](desktop/First%20take.txt) or use the four scenes included at first launch.
 
+## Find your way around
+
+The document icon opens scripts, the clapperboard opens Review and the sliders open camera settings. The current cue, manual camera values and selected clip use amber. Look for the stacked layers to switch takes, scissors to cut a marked range and the upward arrow to export. The bottom row in the editor scrolls sideways.
+
 ## Shoot a video
 
 1. Allow camera and microphone access. A muted recording requires a separate confirmation.
@@ -40,9 +44,9 @@ Volume up starts and stops. Volume down advances the cue. Use the sliders icon t
 
 From **Review**, tap **Edit** on a scene to work on the chosen take. To edit another take, select it first. **Edit full video** starts with all included scenes and their edits. **Resume edit** reopens your saved full timeline. You can also open **Exports → Edit** for a separate cut of a rendered file.
 
-- Drag the timeline below the preview or tap a point to seek. Pinch or use **−** and **+** to zoom. The white cursor selects the clip outlined in mint. Use the expand icon beside Play to enlarge the preview.
+- Drag the timeline below the preview or tap a point to seek. Pinch or use **−** and **+** to zoom. The white cursor selects the clip outlined in amber. Use the expand icon beside Play to enlarge the preview.
 - To remove a pause, seek to its beginning, tap **Mark start**, move to the end and tap **Cut range**. This can span several clips. Tap the highlighted time readout to cancel the mark.
-- Drag a mint edge handle to trim a clip or use **Trim** for the clip or entire timeline. Zoom in for short clips. **Split** creates two clips at the cursor. **Delete** in the editor only removes a clip from this cut. Undo and redo are available during the editing session.
+- Drag an amber edge handle to trim a clip or use **Trim** for the clip or entire timeline. Zoom in for short clips. **Split** creates two clips at the cursor. **Delete** in the editor only removes a clip from this cut. Undo and redo are available during the editing session.
 - Swipe the bottom tools sideways. **Silence** detects low audio peaks using the threshold and gap length you set. Check the proposed duration before removing gaps and listen back for quiet speech. Clips without readable audio are skipped by this tool. The waveform shows source levels before volume and fades.
 - Adjust volume, fades, speed, brightness, contrast, saturation, crop, rotation and mirroring. Duplicate or move clips, or use **+ Clip** to insert a video after the current clip. Keep imported files in place. **Music** in the full editor loops an audio file underneath the sequence.
 - **Text** places a caption on the selected clip. Type it or choose words from the matching scene. Split the clip where the caption should begin and end. Captions are placed manually and do not use speech recognition.

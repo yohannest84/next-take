@@ -1,0 +1,92 @@
+package studio.nexttake;
+
+import android.graphics.*;
+import android.graphics.drawable.Drawable;
+import android.widget.TextView;
+import androidx.core.graphics.PathParser;
+
+/** Original 24-unit symbols. Shared geometry keeps line weights and corner treatment consistent. */
+enum Glyph {
+    SCRIPT("M5 3H16L20 7V21H5Z M15 3V8H20 M9 12H16 M9 16H14"),
+    REVIEW("M3 10H21V19Q21 21 19 21H5Q3 21 3 19Z M3 10L2 6L20 2L21 6Z M7 5L10 8 M13 4L16 7 M10 14L15 16L10 18Z"),
+    SETTINGS("M3 5H7 M12 5H21 M3 12H13 M18 12H21 M3 19H6 M11 19H21 M7 3H12V7H7Z M13 10H18V14H13Z M6 17H11V21H6Z"),
+    EDIT("M4 16L16 4Q17 3 18 4L20 6Q21 7 20 8L8 20L3 21Z M14 6L18 10"),
+    GRID("M3 3H21V21H3Z M9 3V21 M15 3V21 M3 9H21 M3 15H21"),
+    FLIP("M3 10C5 1 17 1 21 8 M21 3V8H16 M21 14C19 23 7 23 3 16 M3 21V16H8 M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12"),
+    CLOSE("M5 5L19 19 M5 19L19 5"), PLUS("M4 12H20 M12 4V20"), MINUS("M4 12H20"),
+    BACK("M14 5L7 12L14 19 M7 12H21"), NEXT("M10 5L17 12L10 19 M3 12H17"),
+    PREVIOUS("M4 5V19 M20 5L9 12L20 19Z"), FORWARD("M20 5V19 M4 5L15 12L4 19Z"),
+    PLAY("M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z",true),
+    PAUSE("M5 4H10V20H5Z M14 4H19V20H14Z",true),
+    EXPAND("M3 9V4H9 M15 4H21V9 M3 15V20H9 M15 20H21V15"),
+    COLLAPSE("M9 4V9H3 M21 9H15V4 M3 15H9V20 M15 20V15H21"),
+    UNDO("M9 4L3 10L9 16 M3 10H14Q21 10 21 17V19"),
+    REDO("M15 4L21 10L15 16 M21 10H10Q3 10 3 17V19"),
+    RESET("M3 10A9 9 0 1 1 4 16 M3 4V10H9"),
+    LENS("M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M18 12A6 6 0 1 1 6 12A6 6 0 1 1 18 12 M9 12Q9 9 12 9"),
+    VIDEO("M3 6H15V18H3Z M15 10L21 6V18L15 14"),
+    EYE("M2 12Q12 -2 22 12Q12 26 2 12Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12"),
+    HIDE("M3 3L21 21 M5 8L2 12Q8 20 15 18 M9 6Q16 4 22 12L19 16 M10 10Q8 15 14 14"),
+    ISO("M3 20V15H6V20Z M10 20V10H13V20Z M17 20V4H20V20Z"),
+    SHUTTER("M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12 M8 4L13 12H21 M3 12H11L16 20 M8 20L17 5"),
+    EV("M3 3H21V21H3Z M3 21L21 3 M6 8H10 M8 6V10 M14 16H18"),
+    WB("M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12 M12 2V5 M12 19V22 M2 12H5 M19 12H22 M5 5L7 7 M17 17L19 19 M5 19L7 17 M17 7L19 5"),
+    FOCUS("M3 9V4H8 M16 4H21V9 M3 15V20H8 M16 20H21V15 M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12"),
+    LUT("M3 7L12 2L21 7V17L12 22L3 17Z M3 7L12 12L21 7 M12 12V22"),
+    TEXT("M4 8V4H20V8 M12 4V20 M8 20H16"),
+    SCENES("M3 5H5V7H3Z M3 11H5V13H3Z M3 17H5V19H3Z M10 6H21 M10 12H21 M10 18H18"),
+    TAKES("M2 8L12 3L22 8L12 13Z M2 12L12 17L22 12 M2 16L12 21L22 16"),
+    CHECK("M3 12L9 18L21 5"), INCLUDE("M3 4H21V20H3Z M7 12L11 16L17 8"),
+    SKIP("M3 5H21V19H3Z M8 12H16"), RECORD("M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12 M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12"),
+    DELETE("M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17"),
+    TRIM("M6 3V21 M18 3V21 M2 7H22 M2 17H22 M10 12H14"),
+    SPLIT("M12 2V22 M8 6H3V18H8 M16 6H21V18H16"),
+    MARK("M4 4H20V21L12 16L4 21Z M9 9H15 M12 6V12"),
+    CUT("M9 7A3.5 3.5 0 1 1 2 7A3.5 3.5 0 1 1 9 7 M9 17A3.5 3.5 0 1 1 2 17A3.5 3.5 0 1 1 9 17 M8 9L21 20 M8 15L21 4"),
+    SILENCE("M2 9V15 M6 5V19 M10 11V13 M14 11V13 M18 3V21 M22 8V16"),
+    VOLUME("M2 9H6L12 4V20L6 15H2Z M16 8Q20 12 16 16 M19 5Q26 12 19 19"),
+    SPEED("M4 18A10 10 0 1 1 20 18Z M12 14L17 8 M6 12H7 M12 6V7"),
+    ADDCLIP("M20 11V4H3V20H12 M7 4V20 M3 9H7 M3 15H7 M18 13V21 M14 17H22"),
+    MUSIC("M9 17V6L21 3V14 M9 10L21 7 M9 17A3.5 3 0 1 1 2 17A3.5 3 0 1 1 9 17 M21 14A3.5 3 0 1 1 14 14A3.5 3 0 1 1 21 14"),
+    CROP("M6 2V18H22 M2 6H18V22 M10 14L21 3 M15 3H21V9"),
+    DUPLICATE("M8 8H21V21H8Z M16 4H3V16H5"),
+    DRAFTS("M4 4H20V20H4Z M4 9H20 M9 9V20 M13 13H17 M13 16H16"),
+    SHARE("M9 9L12 6L15 9 M12 6V16 M4 12V21H20V12"),
+    EXPORT("M12 16V3 M6 9L12 3L18 9 M3 15V21H21V15"),
+    IMPORT("M12 3V16 M6 10L12 16L18 10 M3 15V21H21V15"),
+    FOLDER("M3 6V4H10L13 7H21V20H3Z M3 10H21"),
+    LOCK("M5 10H19V21H5Z M8 10V7A4 4 0 1 1 16 7V10 M12 14V17"),
+    BOLT("M13 2L4 14H11L10 22L20 9H13Z"),
+    ALIGN("M3 5H21 M3 10H15 M3 15H21 M3 20H12"),
+    CENTER("M3 5H21 M6 10H18 M3 15H21 M8 20H16"),
+    TIMER("M20 14A8 8 0 1 1 4 14A8 8 0 1 1 20 14 M9 2H15 M12 2V6 M12 10V14L15 16"),
+    CAMERA("M2 7H7L9 4H15L17 7H22V20H2Z M16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13");
+
+    private final Path path;
+    private final boolean filled;
+    Glyph(String data){this(data,false);}
+    Glyph(String data,boolean solid){
+        path=PathParser.createPathFromPathData(data);filled=solid;
+    }
+    void draw(Canvas canvas,Paint pen,float cx,float cy,float size,int color){
+        canvas.save();
+        canvas.translate(cx,cy);canvas.scale(size/24,size/24);canvas.translate(-12,-12);
+        pen.setColor(color);pen.setStrokeWidth(1.8f);
+        pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
+        pen.setStyle(filled?Paint.Style.FILL:Paint.Style.STROKE);
+        canvas.drawPath(path,pen);canvas.restore();
+    }
+    Drawable drawable(TextView owner,int pixels){
+        Drawable d=new Drawable(){
+            final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+            public void draw(Canvas c){
+                Rect r=getBounds();
+                Glyph.this.draw(c,pen,r.exactCenterX(),r.exactCenterY(),pixels,owner.getCurrentTextColor());
+            }
+            public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+            public void setAlpha(int alpha){pen.setAlpha(alpha);}
+            public void setColorFilter(ColorFilter f){pen.setColorFilter(f);}
+        };
+        d.setBounds(0,0,pixels,pixels);return d;
+    }
+}
