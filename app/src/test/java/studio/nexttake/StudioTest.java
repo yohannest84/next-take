@@ -102,6 +102,16 @@ public class StudioTest {
             assertEquals(4900,timeline.cut.duration());
             assertEquals(2,timeline.cut.parts.size());
             render(root,"editor");
+            click(root,"Expand preview");assertEquals(View.GONE,timeline.getVisibility());
+            click(root,"Show timeline");assertEquals(View.VISIBLE,timeline.getVisibility());
+            float d=editor.getResources().getDisplayMetrics().density;
+            float start=timeline.getWidth()/2f+4*d;
+            for(int event:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP}){
+                MotionEvent motion=MotionEvent.obtain(0,100,event,start+(event==MotionEvent.ACTION_DOWN?0:45*d),55*d,0);
+                timeline.onTouchEvent(motion);motion.recycle();
+            }
+            assertEquals(4400,timeline.cut.duration());
+            click(root,"Undo");assertEquals(4900,timeline.cut.duration());
             click(root,"Undo");assertEquals(6000,timeline.cut.duration());
             assertFalse(prefs.contains(Cut.takeKey(uri)));
             click(root,"Redo");assertEquals(4900,timeline.cut.duration());

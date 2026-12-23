@@ -75,7 +75,7 @@ public class CutTest {
     @Test public void mediaGraphClipsInSourceTime() {
         Cut c=sample(a,b);
         c.music=a;c.musicDuration=3000;
-        Cut.Part p=c.parts.get(0);p.speed=200;p.volume=45;p.caption="Testing overlays";
+        Cut.Part p=c.parts.get(0);p.speed=200;p.volume=45;p.fadeIn=100;p.fadeOut=100;p.yellow=true;p.caption="Testing overlays";
         p.mirror=true;p.zoom=130;p.rotation=90;p.contrast=30;p.saturation=-50;
         p.in=500;p.out=2500;
         var result=CutMedia.compose(c,720);

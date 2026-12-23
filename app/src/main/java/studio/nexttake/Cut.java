@@ -15,6 +15,8 @@ final class Cut {
         long in,out,duration;
         int speed=100,volume=100,brightness,contrast,saturation,zoom=100,rotation,captionY=-55;
         boolean mirror;
+        int fadeIn,fadeOut,captionSize=36;
+        boolean yellow;
         String caption="";
         Part(Uri uri){this.uri=uri;}
         long length(){return Math.max(1,Math.round((out-in)*100.0/speed));}
@@ -22,16 +24,21 @@ final class Cut {
         Part copy(){
             try{return (Part)clone();}catch(CloneNotSupportedException e){throw new AssertionError(e);}
         }
-        Part slice(long a,long b){Part p=copy();p.in=a;p.out=b;return p;}
+        Part slice(long a,long b){Part p=copy();p.in=a;p.out=b;
+            if(a!=in)p.fadeIn=0;
+            if(b!=out)p.fadeOut=0;
+            return p;}
         JSONArray encode(){
             return new JSONArray().put(uri.toString()).put(in).put(out).put(duration).put(speed).put(volume)
-                .put(brightness).put(contrast).put(saturation).put(zoom).put(rotation).put(mirror).put(caption).put(captionY);
+                .put(brightness).put(contrast).put(saturation).put(zoom).put(rotation).put(mirror).put(caption).put(captionY)
+                .put(fadeIn).put(fadeOut).put(captionSize).put(yellow);
         }
         Part(JSONArray a)throws JSONException{
             this(Uri.parse(a.getString(0)));in=a.getLong(1);out=a.getLong(2);duration=a.getLong(3);
             speed=a.getInt(4);volume=a.getInt(5);brightness=a.getInt(6);contrast=a.getInt(7);
             saturation=a.getInt(8);zoom=a.getInt(9);rotation=a.getInt(10);mirror=a.getBoolean(11);
             caption=a.getString(12);captionY=a.getInt(13);
+            fadeIn=a.optInt(14);fadeOut=a.optInt(15);captionSize=a.optInt(16,36);yellow=a.optBoolean(17);
         }
     }
     final ArrayList<Part> parts=new ArrayList<>();

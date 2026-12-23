@@ -31,7 +31,7 @@ public final class Editor extends ExportScreen {
     private PlayerView screen;
     private Timeline timeline;
     private TextView clock,playButton,back,forward,hint,mark,export;
-    private LinearLayout tools;
+    private LinearLayout tools,status;
     private String key;
     private boolean whole,rendering,started;
     private Cut cut,base;
@@ -97,12 +97,26 @@ public final class Editor extends ExportScreen {
         LinearLayout transport=row();pad(transport,8,4);
         clock=text("Loading…",12,WHITE,true);clock.setTypeface(Typeface.MONOSPACE);
         add(transport,clock,0,46,1);
+        TextView expand=small("⤢","Expand preview",()->{});
+        expand.setOnClickListener(v->{
+            if(cut==null)return;
+            boolean large=tools.getVisibility()==View.VISIBLE;
+            int display=large?View.GONE:View.VISIBLE;
+            timeline.setVisibility(display);tools.setVisibility(display);status.setVisibility(display);
+            expand.setText(large?"⤡":"⤢");expand.setContentDescription(large?"Show timeline":"Expand preview");
+        });
+        add(transport,expand,40,44,0);gap(transport,4);
         playButton=small("▶","Play",this::toggle);add(transport,playButton,48,44,0);gap(transport,4);
         back=small("↶","Undo",()->history(undo,redo));forward=small("↷","Redo",()->history(redo,undo));
         add(transport,back,42,44,0);gap(transport,4);add(transport,forward,42,44,0);root.addView(transport);
         enabled(playButton,false);enabled(back,false);enabled(forward,false);
         timeline=new Timeline(this,this::seek);add(root,timeline,FULL,116,0);
-        LinearLayout status=row();pad(status,8,0);
+        timeline.trim=(i,left,point)->{
+            Cut next=cut.copy();Cut.Part p=next.parts.get(i);
+            if(left)p.in=point;else p.out=point;
+            apply(next,left?next.time(i):Math.max(next.time(i),next.time(i+1)-34));
+        };
+        status=row();pad(status,8,0);
         add(status,small("−","Zoom timeline out",()->timeline.zoom(.5f)),40,40,0);
         hint=text("Reading clips…",12,MUTED,true);hint.setGravity(CENTER);add(status,hint,0,41,1);
         add(status,small("+","Zoom timeline in",()->timeline.zoom(2)),40,40,0);root.addView(status);
@@ -126,6 +140,8 @@ public final class Editor extends ExportScreen {
         option(options,"Duplicate",this::duplicate);
         option(options,"Move left",()->move(-1));
         option(options,"Move right",()->move(1));
+        option(options,"− 0.05s",()->seek(pos-50));
+        option(options,"+ 0.05s",()->seek(pos+50));
         option(options,"Reset",this::reset);
         scroll.addView(options);tools.addView(scroll);root.addView(tools);
         tools.setVisibility(View.INVISIBLE);
@@ -141,7 +157,8 @@ public final class Editor extends ExportScreen {
         add(bar,b,FIT,46,0);gap(bar,2);
     }
     private void refresh(boolean autoplay){
-        tools.setVisibility(View.VISIBLE);enabled(export,true);enabled(playButton,true);
+        if(tools.getVisibility()==View.INVISIBLE)tools.setVisibility(View.VISIBLE);
+        enabled(export,true);enabled(playButton,true);
         enabled(back,!undo.isEmpty());enabled(forward,!redo.isEmpty());
         timeline.cut=cut;timeline.mark=-1;mark.setText("Mark start");mark.setTextColor(WHITE);
         timeline.getLayoutParams().height=dp(cut.music==null?116:145);timeline.requestLayout();
@@ -182,7 +199,7 @@ public final class Editor extends ExportScreen {
                 public void onPlayWhenReadyChanged(boolean ready,int reason){transport();}
             });
             screen.setPlayer(player);
-            player.setComposition(CutMedia.compose(cut,720),Math.min(pos,cut.duration()-1));
+            player.setComposition(CutMedia.compose(cut,720),Math.min(pos,Math.max(0,cut.duration()-34)));
             player.prepare();if(autoplay)player.play();
         }catch(RuntimeException e){Log.e("Editor","Preview setup",e);release();toast("Preview unavailable for this edit");}
         transport();
@@ -221,7 +238,7 @@ public final class Editor extends ExportScreen {
     }
     private void seek(long at){
         pause();position(at);
-        if(player!=null)player.seekTo(Math.min(pos,cut.duration()-1));
+        if(player!=null)player.seekTo(Math.min(pos,Math.max(0,cut.duration()-34)));
     }
     private void release(){
         if(player!=null){
@@ -333,7 +350,14 @@ public final class Editor extends ExportScreen {
         s.show();
     }
     private void volume(){
-        change("Volume",(s,p)->s.slider("Original sound",200,p.volume,n->n==0?"Muted":n+"%",n->p.volume=n));
+        change("Volume",(s,p)->{
+            s.slider("Original sound",200,p.volume,n->n==0?"Muted":n+"%",n->p.volume=n);
+            int max=(int)Math.min(40,(p.out-p.in)/100);
+            if(max>0){
+                s.slider("Fade in",max,Math.min(max,p.fadeIn/50),n->n*50+" ms",n->p.fadeIn=n*50);
+                s.slider("Fade out",max,Math.min(max,p.fadeOut/50),n->n*50+" ms",n->p.fadeOut=n*50);
+            }
+        });
     }
     private void speed(){
         change("Speed",(s,p)->s.slider("Playback",35,(p.speed-25)/5,n->(25+5*n)/100f+"×",n->p.speed=25+5*n));
@@ -361,6 +385,9 @@ public final class Editor extends ExportScreen {
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(88)});
         input.setText(p.caption);s.box.addView(input);
         s.slider("Position",150,p.captionY+75,n->n==75?"Center":n>75?"Up "+(n-75):"Down "+(75-n),n->p.captionY=n-75);
+        s.slider("Type size",36,p.captionSize-22,n->String.valueOf(n+22),n->p.captionSize=n+22);
+        CheckBox yellow=new CheckBox(this);yellow.setText("Yellow text");yellow.setTextColor(WHITE);
+        yellow.setChecked(p.yellow);yellow.setOnCheckedChangeListener((v,b)->p.yellow=b);s.box.addView(yellow);gap(s.box,6);
         s.action("Apply text",true,()->{p.caption=input.getText().toString().trim();s.close();apply(next,pos);});
         s.show();
     }

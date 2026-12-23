@@ -1,7 +1,7 @@
 package studio.nexttake;
 
-import android.text.SpannableString;
-import android.text.style.*;
+import android.graphics.*;
+import android.text.*;
 import androidx.media3.common.*;
 import androidx.media3.common.audio.*;
 import androidx.media3.effect.*;
@@ -15,24 +15,35 @@ final class CutMedia {
         if(volume==100)return Collections.emptyList();
         return Collections.singletonList(new GainProcessor(new DefaultGainProvider.Builder(volume/100f).build()));
     }
+    private static List<AudioProcessor> sound(Cut.Part p){
+        if(p.fadeIn==0 && p.fadeOut==0)return gain(p.volume);
+        float amplitude=p.volume/100f;
+        DefaultGainProvider.Builder envelope=new DefaultGainProvider.Builder(amplitude);
+        long length=(p.out-p.in)*1000;
+        long in=Math.min(length/2,p.fadeIn*1000L),out=Math.min(length/2,p.fadeOut*1000L);
+        if(in>0)envelope.addFadeAt(0,in,(n,d)->amplitude*DefaultGainProvider.FADE_IN_LINEAR.getGainFactorAt(n,d));
+        if(out>0)envelope.addFadeAt(length-out,out,(n,d)->amplitude*DefaultGainProvider.FADE_OUT_LINEAR.getGainFactorAt(n,d));
+        return Collections.singletonList(new GainProcessor(envelope.build()));
+    }
     private static Effect title(Cut.Part p,int width){
-        StringBuilder lines=new StringBuilder();
-        int n=0;
-        for(String word:p.caption.trim().split("\\s+")){
-            if(n>0){
-                if(n+1+word.length()>25){lines.append('\n');n=0;}
-                else{lines.append(' ');n++;}
-            }
-            lines.append(word);n+=word.length();
-        }
-        SpannableString text=new SpannableString(lines);
-        for(Object span:new Object[]{new AbsoluteSizeSpan(36),new StyleSpan(android.graphics.Typeface.BOLD),
-            new ForegroundColorSpan(0xffffffff),new BackgroundColorSpan(0xb0000000),
-            new AlignmentSpan.Standard(android.text.Layout.Alignment.ALIGN_CENTER)})
-            text.setSpan(span,0,text.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        float scale=width/720f;
-        return new OverlayEffect(Collections.singletonList(TextOverlay.createStaticTextOverlay(text,
-            new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0,p.captionY/100f).setScale(scale,scale).build())));
+        TextPaint pen=new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        pen.setTypeface(Typeface.DEFAULT_BOLD);pen.setTextSize(p.captionSize);
+        pen.setColor(p.yellow?0xffffde61:0xffffffff);
+        StaticLayout layout=StaticLayout.Builder.obtain(p.caption,0,p.caption.length(),pen,612)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(true).build();
+        int h=layout.getHeight()+16;
+        Bitmap image=Bitmap.createBitmap(640,h,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(image);
+        Paint backing=new Paint(Paint.ANTI_ALIAS_FLAG);backing.setColor(0xbd080c10);
+        float half=0;
+        for(int i=0;i<layout.getLineCount();i++)half=Math.max(half,layout.getLineWidth(i)/2);
+        canvas.drawRoundRect(306-half,0,334+half,h,12,12,backing);
+        canvas.translate(14,8);layout.draw(canvas);
+        float fit=Math.min(1,1100f/h),scale=fit*width/720f;
+        float limit=Math.max(0,1-(h*fit+32)/1280f);
+        float y=Math.max(-limit,Math.min(limit,p.captionY/100f));
+        return new OverlayEffect(Collections.singletonList(BitmapOverlay.createStaticBitmapOverlay(image,
+            new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0,y).setScale(scale,scale).build())));
     }
     static Composition compose(Cut cut,int width){
         EditedMediaItemSequence.Builder sequence=new EditedMediaItemSequence.Builder(
@@ -53,7 +64,7 @@ final class CutMedia {
             if(p.zoom>100){float r=100f/p.zoom;fx.add(new Crop(-r,r,-r,r));}
             fx.add(Presentation.createForWidthAndHeight(width,width*16/9,Presentation.LAYOUT_SCALE_TO_FIT));
             if(!p.caption.isEmpty())fx.add(title(p,width));
-            EditedMediaItem.Builder item=new EditedMediaItem.Builder(media.build()).setEffects(new Effects(gain(p.volume),fx));
+            EditedMediaItem.Builder item=new EditedMediaItem.Builder(media.build()).setEffects(new Effects(sound(p),fx));
             if(p.duration>0)item.setDurationUs(p.duration*1000);
             if(p.speed!=100)item.setSpeed(new SpeedProvider(){
                 public float getSpeed(long timeUs){return p.speed/100f;}

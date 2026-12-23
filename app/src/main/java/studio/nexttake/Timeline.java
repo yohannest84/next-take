@@ -16,7 +16,12 @@ final class Timeline extends View {
     private final float d;
     private final LongConsumer scrub;
     private final ScaleGestureDetector scale;
+    private final RectF destination=new RectF();
+    interface TrimListener {void trim(int index,boolean left,long boundary);}
+    TrimListener trim;
     private float pixels,down;
+    private int edge,clip;
+    private long boundary;
     private long start;
     private boolean pinch,drag;
     Cut cut;
@@ -76,7 +81,8 @@ final class Timeline extends View {
                     for(float f=l+Math.max(0,(int)(-l/step))*step;f<Math.min(r,getWidth());f+=step){
                         int idx=(int)(p.source(time(f)-t)*thumbs.length/p.duration);
                         Bitmap img=thumbs[Math.min(thumbs.length-1,idx)];
-                        if(img!=null)c.drawBitmap(img,null,new RectF(f,24*d,f+step,77*d),ink);
+                        destination.set(f,24*d,f+step,77*d);
+                        if(img!=null)c.drawBitmap(img,null,destination,ink);
                     }
                 }
                 ink.setColor(0x99000000);c.drawRoundRect(l+3*d,27*d,l+31*d,43*d,3*d,3*d,ink);
@@ -91,6 +97,22 @@ final class Timeline extends View {
             }
             t=end;
         }
+        if(mark<0){
+            float l=x(cut.time(selected)),r=x(cut.time(selected+1));
+            if(r-l>=38*d){
+                if(edge!=0 && drag){
+                    Cut.Part p=cut.parts.get(selected);
+                    float delta=(float)((boundary-(edge<0?p.in:p.out))*100.0/p.speed*pixels);
+                    float from=edge<0?l:r,to=from+delta;
+                    ink.setColor(delta*edge>0?0x8873e7bf:0xc00b0e10);
+                    c.drawRect(Math.min(from,to),24*d,Math.max(from,to),109*d,ink);
+                    if(edge<0)l=to;else r=to;
+                    label(c,String.format(Locale.US,"%.2fs",(edge<0?p.out-boundary:boundary-p.in)/(10f*p.speed)),
+                        Math.max(2*d,Math.min(to+11*d,getWidth()-48*d)),56,MINT);
+                }
+                handle(c,l+4*d);handle(c,r-4*d);
+            }
+        }
         if(cut.music!=null){
             ink.setColor(0xff342758);c.drawRect(x(0),114*d,x(total),139*d,ink);
             wave(c,peaks.get(cut.music),x(0),x(total),126,10,0xffccb0ff,0,1,cut.musicDuration);
@@ -104,18 +126,44 @@ final class Timeline extends View {
         ink.setColor(WHITE);ink.setStrokeWidth(d*1.7f);c.drawLine(center,7*d,center,getHeight()-2*d,ink);
         c.drawRoundRect(center-4*d,2*d,center+4*d,12*d,2*d,2*d,ink);
     }
+    private void handle(Canvas c,float mid){
+        ink.setColor(MINT);c.drawRoundRect(mid-5*d,35*d,mid+5*d,69*d,3*d,3*d,ink);
+        ink.setColor(INK);ink.setStrokeWidth(d*1.7f);c.drawLine(mid,45*d,mid,59*d,ink);
+    }
+    private void chooseEdge(MotionEvent event){
+        edge=0;
+        if(trim==null||mark>=0||event.getY()<27*d||event.getY()>76*d)return;
+        clip=cut.at(position);
+        float l=x(cut.time(clip)),r=x(cut.time(clip+1));
+        if(r-l<38*d||cut.parts.get(clip).out-cut.parts.get(clip).in<Cut.MIN_MS)return;
+        if(Math.abs(down-l-4*d)<13*d)edge=-1;
+        else if(Math.abs(down-r+4*d)<13*d)edge=1;
+    }
     public boolean onTouchEvent(MotionEvent e){
         if(cut==null)return false;
         scale.onTouchEvent(e);
         switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN -> {down=e.getX();start=position;pinch=false;drag=false;scrub.accept(position);}
-            case MotionEvent.ACTION_POINTER_DOWN -> pinch=true;
+            case MotionEvent.ACTION_DOWN -> {down=e.getX();start=position;pinch=false;drag=false;scrub.accept(position);chooseEdge(e);}
+            case MotionEvent.ACTION_POINTER_DOWN -> {pinch=true;edge=0;invalidate();}
             case MotionEvent.ACTION_MOVE -> {
                 if(!pinch && (drag||Math.abs(down-e.getX())>d*3)){
-                    drag=true;scrub.accept(start+Math.round((down-e.getX())/pixels));
+                    drag=true;
+                    if(edge==0)scrub.accept(start+Math.round((down-e.getX())/pixels));
+                    else{
+                        Cut.Part p=cut.parts.get(clip);
+                        long delta=Math.round((e.getX()-down)*p.speed/(pixels*100));
+                        boundary=edge<0?Math.max(0,Math.min(p.out-Cut.MIN_MS,p.in+delta))
+                            :Math.min(p.duration,Math.max(p.in+Cut.MIN_MS,p.out+delta));
+                        invalidate();
+                    }
                 }
             }
-            case MotionEvent.ACTION_UP -> {if(!pinch&&!drag){scrub.accept(time(e.getX()));performClick();}}
+            case MotionEvent.ACTION_UP -> {
+                if(!pinch&&!drag){scrub.accept(time(e.getX()));performClick();}
+                else if(edge!=0 && drag)trim.trim(clip,edge<0,boundary);
+                edge=0;invalidate();
+            }
+            case MotionEvent.ACTION_CANCEL -> {edge=0;invalidate();}
         }
         return true;
     }
