@@ -9,7 +9,7 @@ Open this directory in Android Studio with SDK 36 and Build Tools 36.0.0. Build 
 
 The Windows release script creates the local Android signing key under `%USERPROFILE%\.android\cueframe-signing` on first use. The password is protected by Windows for the current user. Keep the original key and credential safe and outside Git. Use the original Windows account and key for compatible updates. A fresh key or a debug build cannot update an existing release in place.
 
-Run `gradlew.bat connectedDebugAndroidTest` on an attached Android device to decode a synthetic waveform, render both the original scenes and a trimmed sequence with audio mixing, check portrait dimensions, duration, audio presence and decoded scene order, and remove the temporary outputs. The tests also check the temperature scale for each available camera and feed synthetic gray frames through the preview and recording surfaces to verify warm, cool and Auto output. Debug builds use a separate .dev application ID.
+Run `gradlew.bat connectedDebugAndroidTest` on an attached Android device to decode a synthetic waveform, render both the original scenes and a trimmed sequence with audio mixing, check portrait dimensions, duration, audio presence and decoded scene order, and remove the temporary outputs. The tests also check the temperature scale for each available camera and feed synthetic gray frames through the preview and recording surfaces to verify warm, cool and Auto output. The project reset test creates three temporary, unpublished MediaStore items from a synthetic fixture. It checks that the default reset preserves files and that an explicit deletion leaves the other project and the export intact. Debug builds use a separate .dev application ID.
 
 Android tests use Robolectric for navigation, saved scripts, simulated take controls and a rendered layout. Pure Java tests exercise cue parsing, camera transforms and LUTs. Run `node tests/editor.cjs` with Playwright installed for the offline editor. On Windows with ANDROID_HOME set, `python tests/shaders.py` and `python tests/shaders.py swiftshader` compile and link the actual camera shaders with the SDK emulator's two GLES drivers. The desktop test also saves a screenshot to `build/previews/desktop.png`.
 
@@ -30,7 +30,7 @@ This exports 105 tables to `build/NextTake-LUTs`, reads each back and verifies t
 
 ## Reproduce the screenshots
 
-`StudioTest` draws the Android layouts in Robolectric at 1080 × 2250 with a fictional presenter and simulated takes. See `app/build/previews/` for the camera, white balance, looks, review and editor PNGs. The sample portrait in `app/src/test/resources` was generated with OpenAI image generation. The camera uses the resulting sample thumbnails, not the full test image. These fixtures do not access a camera, microphone or personal recordings.
+`StudioTest` draws the Android layouts in Robolectric at 1080 × 2250 with a fictional presenter and simulated takes. See `app/build/previews/` for the camera, projects, reset, white balance, looks, review and editor PNGs. The sample portrait in `app/src/test/resources` was generated with OpenAI image generation. The camera uses the resulting sample thumbnails, not the full test image. These fixtures do not access a camera, microphone or personal recordings.
 
 ## Components
 

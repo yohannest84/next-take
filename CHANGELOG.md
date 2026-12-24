@@ -1,5 +1,12 @@
 # Next Take release history
 
+## [1.5](https://github.com/yohannest84/next-take/releases/tag/v1.5) · Saved projects and clear all
+
+- Start each new or imported script on scene 1 with an empty take list and a visible prompt. File imports open immediately.
+- [Switch between projects](docs/guide.md#manage-projects) with scene position, take counts and creation times. Older scripts and edits remain available after upgrading.
+- Added **Clear all takes** to Scripts and Review. Reset takes, edits, skipped scenes and numbering in one project.
+- Added a trash icon for each saved project and a blank start screen after deleting the active project. Both reset and deletion ask for confirmation. Original video deletion is optional and exports are protected.
+
 ## [1.4.1](https://github.com/yohannest84/next-take/releases/tag/v1.4.1) · Kelvin white balance
 
 - Drag **WB** in 10 K steps, swipe sideways for tint or hold for Auto. Tap for [temperature and tint sliders](docs/guide.md#white-balance).

@@ -1,6 +1,6 @@
 # Next Take LUT catalog
 
-[Download all 105 tables](https://github.com/yohannest84/next-take/releases/download/v1.4.1/NextTake-LUTs-1.4.1.zip) · [User guide](guide.md) · [Back to Next Take](../README.md)
+[Download all 105 tables](https://github.com/yohannest84/next-take/releases/download/v1.5/NextTake-LUTs-1.5.zip) · [User guide](guide.md) · [Back to Next Take](../README.md)
 
 ## On your phone
 

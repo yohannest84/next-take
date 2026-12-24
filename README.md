@@ -2,7 +2,7 @@
 
 **Record one scene at a time.** Next Take is a portrait Android camera, teleprompter and video editor for short talking-head videos. Read a stationary cue, record a take, then move on when you're ready. Fix one scene without repeating the others.
 
-[**Download the signed APK**](https://github.com/yohannest84/next-take/releases/download/v1.4.1/NextTake-1.4.1.apk) · [All downloads](https://github.com/yohannest84/next-take/releases/latest) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+[**Download the signed APK**](https://github.com/yohannest84/next-take/releases/download/v1.5/NextTake-1.5.apk) · [All downloads](https://github.com/yohannest84/next-take/releases/latest) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
 Android 10 or later · OpenGL ES 3.0 · No account or internet permission
 
@@ -14,15 +14,15 @@ Android 10 or later · OpenGL ES 3.0 · No account or internet permission
 
 These Android UI screenshots use an AI-generated sample portrait, simulated takes and a sample waveform. Tap a screenshot to enlarge it.
 
-## Download version 1.4.1
+## Download version 1.5
 
 | File | What to do |
 | --- | --- |
-| [Android APK](https://github.com/yohannest84/next-take/releases/download/v1.4.1/NextTake-1.4.1.apk) | Open on your phone and install. To upgrade, install over the existing signed app. |
-| [Desktop script editor](https://github.com/yohannest84/next-take/releases/download/v1.4.1/NextTake.html) | Save the HTML file, then open it locally in a browser. |
-| [Four-scene sample](https://github.com/yohannest84/next-take/releases/download/v1.4.1/First-take.txt) | Choose **Scripts → Import from files** on Android. |
-| [105 LUTs for desktop](https://github.com/yohannest84/next-take/releases/download/v1.4.1/NextTake-LUTs-1.4.1.zip) | Unzip and choose a 3D `.cube` file in your grading software. |
-| [SHA-256 checksums](https://github.com/yohannest84/next-take/releases/download/v1.4.1/SHA256SUMS.txt) | Compare the downloaded files with the published hashes. |
+| [Android APK](https://github.com/yohannest84/next-take/releases/download/v1.5/NextTake-1.5.apk) | Open on your phone and install. To upgrade, install over the existing signed app. |
+| [Desktop script editor](https://github.com/yohannest84/next-take/releases/download/v1.5/NextTake.html) | Save the HTML file, then open it locally in a browser. |
+| [Four-scene sample](https://github.com/yohannest84/next-take/releases/download/v1.5/First-take.txt) | Choose **Scripts → Import from files** on Android. |
+| [105 LUTs for desktop](https://github.com/yohannest84/next-take/releases/download/v1.5/NextTake-LUTs-1.5.zip) | Unzip and choose a 3D `.cube` file in your grading software. |
+| [SHA-256 checksums](https://github.com/yohannest84/next-take/releases/download/v1.5/SHA256SUMS.txt) | Compare the downloaded files with the published hashes. |
 
 If Android asks, allow installation from the app you used to open the APK. You can switch this permission off again afterward. Keep your existing installation when upgrading. Uninstalling clears local scripts, selections and edit drafts.
 
@@ -34,7 +34,13 @@ If Android asks, allow installation from the app you used to open the APK. You c
 4. Open **Edit full video** to drag trim handles, cut pauses using the waveform, add captions and mix music. Edits leave the originals in place.
 5. Tap **Export full video** in Review to save a vertical MP4 in `Movies/NextTake/Exports`. Choose 720p, 1080p or 4K, subject to device support.
 
-## What's new in 1.4.1
+## What's new in 1.5
+
+**Each new script starts a separate project.** Import a file or save a pasted script to open scene 1 with zero takes. Tap the script title to see your saved projects and resume at the last scene, complete with earlier takes and edits.
+
+**Clear all takes** resets the current shoot. Use the trash icon beside a project to remove its script as well. Both actions ask for confirmation and keep original videos by default. [See the project manager and reset controls](docs/guide.md#manage-projects).
+
+## White balance
 
 **Drag WB up or down** to change white balance in 10 K steps. Swipe sideways for tint, tap for sliders or hold for Auto. On cameras without native Kelvin control, the app applies an approximate adjustment to both the preview and recording. [See the white balance controls](docs/guide.md#white-balance).
 

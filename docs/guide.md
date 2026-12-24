@@ -29,6 +29,22 @@ Drag a zoom value to zoom, **Lens** to switch cameras or the idle timer to chang
 
 Volume up starts and stops. Volume down advances the cue. Use the sliders icon to set a countdown, select a camera or resolution, and control stabilization or the torch where available.
 
+## Manage projects
+
+Tap the **document icon** or the script title in the camera. **Saved projects** lists the current project first, followed by earlier projects with their last scene, take count and creation time. A checkmark identifies the active project.
+
+| Scripts | Clear all takes |
+| :---: | :---: |
+| ![Saved projects with the active script and earlier shoots](screenshots/projects.png) | ![Confirmation to reset a project with original file deletion unchecked](screenshots/reset.png) |
+
+- **New script or paste** opens a blank editor. Paste or write a script, then tap **Save script**. Text shared from another Android app opens the same editor with your text filled in.
+- **Import from files** opens a valid script immediately. Each import creates a separate project, even if the file or title matches a previous project. The prompt opens on scene 1 with zero takes and no skipped scenes.
+- **Resume** by tapping a title under **Saved projects**. Your last scene, recorded takes, selected clips, skips, edits and export history stay with that script. To return to another scene in the current project, tap its number on the prompt.
+- **Clear all takes** in Scripts or Review resets only the active project. Confirm to clear takes, scene edits, timeline drafts, selections and skips. The next recording starts at scene 1, take 1. The script, source link, exports and camera preferences stay in place.
+- **Delete project** by tapping the trash icon beside its title. After confirmation, the script, scene history, edits and in-app export list are removed. Deleting the active project opens a blank start screen. Create a new script, import one or tap **Projects** to resume another. Deleting the sample also removes it from the list.
+
+**Before clearing or deleting**, leave **Also delete original videos from phone** unchecked to keep your video files in Gallery. This still removes the project's take links and edits permanently. Check it only if you also want to delete the original recordings from the phone. Other projects, source documents and exported video files are preserved. If a file cannot be removed, the project stays available with the remaining takes. To keep everything for later, simply create a new project.
+
 ## White balance
 
 Drag **WB** up to warm the image or down to cool it. The number changes in 10 K steps. Lift and swipe again to keep adjusting. Swipe sideways to adjust tint toward green or magenta. Tap **WB** for the two sliders. Hold **WB** to reset both adjustments and return to Auto.
@@ -61,7 +77,7 @@ From **Review**, tap **Edit** on a scene to work on the chosen take. To edit ano
 
 ## Move scripts between desktop and phone
 
-Save the editor's text file to a shared folder, such as a Google Drive folder available on both devices. On Android, tap **Scripts → Import from files**, choose that file and tap **Save script**. If the document provider allows a persistent link, **Refresh from linked file** reads the latest text for review. Confirm with **Save script**. Editing after recording creates a new version so previous clips stay associated with their original scenes. Phone edits stay local unless exported. If you replace the file with a new one or your provider doesn't retain links, import the new file.
+Save the editor's text file to a shared folder, such as a Google Drive folder available on both devices. On Android, tap **Scripts → Import from files**, choose that file and start recording on scene 1. If the document provider allows a persistent link, **Refresh from linked file** reads the latest text for review. Confirm with **Save script**. Editing after recording creates a new version so previous clips stay associated with their original scenes. Phone edits stay local unless exported. If you replace the file with a new one or your provider doesn't retain links, import the new file.
 
 Plain UTF-8 text works. Blank lines separate scenes. For named scenes, use the format below. Blank lines within named scenes are preserved. A line containing only three hyphens also separates scenes. Limits are 500 scenes and 200,000 characters.
 
