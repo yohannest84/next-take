@@ -48,6 +48,7 @@ final class Takes {
             .putInt("total."+id,db.getInt("total."+id,0)+1)
             .putString("pick."+tag,key).remove("skip."+tag).apply();
     }
+    int size(){return scenes.size();}
     List<Clip> all(int n){return scenes.get(n);}
     boolean skipped(int n){return db.getBoolean("skip."+id+"."+n,false);}
     void skip(int n,boolean skip){db.edit().putBoolean("skip."+id+"."+n,skip).apply();}
