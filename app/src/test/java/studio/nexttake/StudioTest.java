@@ -52,9 +52,11 @@ public class StudioTest {
         root.draw(canvas);
         if(sheet!=null){
             View content=sheet.findViewById(android.R.id.content);
-            content.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.AT_MOST));
-            content.layout(0,0,w,content.getMeasuredHeight());
-            content.getViewTreeObserver().dispatchOnPreDraw();
+            for(int pass=0;pass<3;pass++){
+                content.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.AT_MOST));
+                content.layout(0,0,w,content.getMeasuredHeight());
+                content.getViewTreeObserver().dispatchOnPreDraw();
+            }
             canvas.drawColor(0x59000000);canvas.translate(0,h-content.getHeight());content.draw(canvas);
         }
         new File("build/previews").mkdirs();
@@ -286,6 +288,89 @@ public class StudioTest {
             ReflectionHelpers.setField(app,"delay",3);
             click(root,"Record");click(root,"Cancel countdown");
             assertEquals(3,names.size());
+        }
+    }
+    private View sheet(){return ShadowDialog.getLatestDialog().getWindow().getDecorView();}
+    @Test public void projectLibraryAndReset()throws Exception{
+        var db=RuntimeEnvironment.getApplication().getSharedPreferences("studio",0);
+        db.edit().putString("script.1763134800000","# The first customer\n\nOne tip\n\nSecond tip\n\nThird tip")
+            .putInt("at.1763134800000",1).putString("active","1763134800000").apply();
+        Uri clip=Uri.parse("content://media/42");
+        Takes.save(db,"1763134800000",0,clip);
+        db.edit().putString("edit.full.1763134800000.demo","draft").apply();
+        try(var controller=Robolectric.buildActivity(Studio.class).setup()){
+            Studio app=controller.get();
+            View root=app.findViewById(android.R.id.content);
+            sample(ReflectionHelpers.getField(app,"frame"));
+            ((View)ReflectionHelpers.getField(app,"notice")).setVisibility(View.GONE);
+            click(root,"Aa");click(sheet(),"Hide prompt");
+            click(root,"Scripts");click(sheet(),"New script or paste");
+            ((EditText)find(sheet(),"")).setText("# A better setup\n## Lighting\nThis small change made a big difference to my videos.\n## Sound\nCheck the sound.");
+            click(sheet(),"Save script");
+            String id=Projects.active(db);
+            assertNotNull(find(root,"01 / 02"));
+            assertNotNull(find(root,"Scene 1, 0 takes"));
+            assertEquals(View.VISIBLE,((View)ReflectionHelpers.getField(app,"card")).getVisibility());
+            Takes.save(db,id,0,Uri.parse("content://media/43"));
+            Takes.save(db,id,0,Uri.parse("content://media/44"));
+            db.edit().putLong("created."+id,1763232600000L).apply();
+            click(root,"Next");
+            click(root,"Scripts");
+            render(root,"projects",ShadowDialog.getLatestDialog());
+            ((View)find(sheet(),"The first customer").getParent()).performClick();
+            assertNotNull(find(root,"Second tip"));
+            assertNotNull(find(root,"Scene 1, 1 take"));
+            assertEquals("draft",db.getString("edit.full.1763134800000.demo",null));
+            click(root,"Scripts");
+            ((View)find(sheet(),"A better setup").getParent()).performClick();
+            assertNotNull(find(root,"Check the sound."));
+            click(root,"Scripts");View library=sheet();click(library,"Clear all takes");
+            assertFalse(((CheckBox)find(sheet(),"Also delete original videos from phone")).isChecked());
+            render(root,"reset",ShadowDialog.getLatestDialog());
+            click(sheet(),"Cancel");assertEquals(2,db.getInt("total."+id,0));
+            click(library,"Clear all takes");click(sheet(),"Clear all takes");
+            assertNotNull(find(root,"01 / 02"));
+            assertNotNull(find(root,"Scene 1, 0 takes"));
+            assertEquals(1,Takes.next(db,id,0));
+            click(root,"Scripts");click(sheet(),"Delete project A better setup");click(sheet(),"Delete project");
+            assertFalse(db.contains("script."+id));
+            assertEquals("",Projects.active(db));
+            assertFalse(find(root,"Record").isEnabled());
+            assertNotNull(find(root,"Start a new project"));
+            controller.recreate();
+            root=controller.get().findViewById(android.R.id.content);
+            assertEquals(View.VISIBLE,((View)ReflectionHelpers.getField(controller.get(),"empty")).getVisibility());
+            click(root,"Scripts");((View)find(sheet(),"The first customer").getParent()).performClick();
+            assertNotNull(find(root,"Second tip"));
+            assertEquals(clip,new Takes(db,Projects.active(db),3).pick(0).uri);
+        }
+    }
+    @Test public void fileImportActivatesImmediatelyAndProtectsOlderEdits()throws Exception{
+        var db=RuntimeEnvironment.getApplication().getSharedPreferences("studio",0);
+        Takes.save(db,"demo",0,Uri.parse("content://media/11"));
+        try(var controller=Robolectric.buildActivity(Studio.class).setup()){
+            Studio app=controller.get();
+            View root=app.findViewById(android.R.id.content);
+            click(root,"Next");click(root,"Scripts");click(sheet(),"Import from files");
+            int request=Shadows.shadowOf(app).getNextStartedActivityForResult().requestCode;
+            Uri uri=Uri.parse("content://fixtures/script");
+            var resolver=Shadows.shadowOf(app.getContentResolver());
+            java.util.concurrent.ExecutorService files=ReflectionHelpers.getField(app,"files");
+            for(int attempt=0;attempt<2;attempt++){
+                String before=Projects.active(db);
+                resolver.registerInputStream(uri,new ByteArrayInputStream(Script.SAMPLE.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                app.onActivityResult(request,android.app.Activity.RESULT_OK,new android.content.Intent().setData(uri));
+                files.submit(()->{}).get(5,java.util.concurrent.TimeUnit.SECONDS);
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+                assertNotEquals(before,Projects.active(db));
+                assertNotNull(find(root,"Scene 1, 0 takes"));
+                assertNotNull(find(root,"01 / 04"));
+                assertFalse(ShadowDialog.getLatestDialog().isShowing());
+                click(root,"Next");
+            }
+            assertEquals(3,Projects.list(db).size());
+            assertEquals(1,db.getInt("at.demo",0));
+            assertEquals(1,new Takes(db,"demo",4).cut().size());
         }
     }
     @Test public void scriptWorkflow() throws Exception{

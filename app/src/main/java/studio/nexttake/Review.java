@@ -43,7 +43,12 @@ public final class Review extends ExportScreen {
         root.addView(head);
         LinearLayout heading=column();pad(heading,18,5);
         TextView headingText=text("Review scenes",26,WHITE,true);
-        headingText.setLetterSpacing(-.025f);heading.addView(headingText);gap(heading,6);
+        headingText.setLetterSpacing(-.025f);single(headingText);
+        headingText.setAutoSizeTextTypeUniformWithConfiguration(16,26,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        LinearLayout actions=row();add(actions,headingText,0,46,1);
+        TextView clear=inline(button("Clear all takes",()->ProjectActions.confirm(this,prefs,project,false,()->retake(0))),Glyph.RESET,16);
+        clear.setTextSize(12);clear.setTextColor(ProjectActions.WARNING);surface(clear,0,9);
+        add(actions,clear,120,46,0);heading.addView(actions);gap(heading,6);
         summary=text("",14,MUTED,false);heading.addView(summary);gap(heading,9);
         root.addView(heading);
         list=new ListView(this);

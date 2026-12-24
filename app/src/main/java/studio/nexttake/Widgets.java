@@ -44,7 +44,7 @@ abstract class Widgets extends Activity {
     }
     void single(TextView v) { v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END); }
     TextView button(String s,Runnable action) {
-        TextView v=new Action();v.setText(s);v.setTextSize(14);v.setTextColor(WHITE);v.setGravity(CENTER);single(v);pad(v,10,10);
+        TextView v=new Action();v.setText(s);v.setTextSize(14);v.setTextColor(WHITE);v.setGravity(CENTER);single(v);v.setHorizontallyScrolling(false);pad(v,10,10);
         surface(v,DIM,9);v.setMinHeight(dp(46));v.setOnClickListener(x->action.run());return v;
     }
     TextView primary(String s,Runnable action) {
@@ -113,6 +113,7 @@ abstract class Widgets extends Activity {
         final Dialog dialog=new Dialog(Widgets.this,android.R.style.Theme_Material_NoActionBar);
         final LinearLayout box=column();
         final LinearLayout wrap=column();
+        final Icon dismiss=new Icon(Glyph.CLOSE,"Close",this::close);
         Sheet(String title) {
             Window w=dialog.getWindow();
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -124,7 +125,7 @@ abstract class Widgets extends Activity {
             View handle=new View(Widgets.this);handle.setBackground(shape(0xff566276,2));
             LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(dp(35),dp(4));grip.gravity=CENTER;wrap.addView(handle,grip);
             LinearLayout bar=row();TextView h=text(title,20,WHITE,true);single(h);
-            add(bar,h,0,48,1);add(bar,new Icon(Glyph.CLOSE,"Close",this::close),46,46,0);
+            add(bar,h,0,48,1);add(bar,dismiss,46,46,0);
             add(wrap,bar,FULL,48,0);
             ScrollView scroll=new ScrollView(Widgets.this);scroll.addView(box);
             add(wrap,scroll,FULL,FIT,1);

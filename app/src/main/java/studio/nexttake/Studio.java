@@ -46,7 +46,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private Lens builtLens;
     private int assist,threshold=95;
     private boolean previewOnly,mirror;
-    private LinearLayout card,zoomRow;
+    private LinearLayout card,zoomRow,empty;
+    private TextView reviewButton;
     private ScrollView reader;
     private TextView title,clock,lines,scene,indicator,feedback,back,next,notice,mini,changeType;
     private Icon record,flip,guide;
@@ -85,10 +86,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         mirror=prefs.getBoolean("mirror",false);
         config.hevc=prefs.getBoolean("hevc",false);config.bitrate=prefs.getInt("mbps",0);
         config.lockWbOnRecord=prefs.getBoolean("lockWb",false);
-        project=prefs.getString("active","demo");
-        raw=prefs.getString("script."+project,Script.SAMPLE);
-        script=new Script(raw);
-        index=Math.min(script.scenes.size()-1,prefs.getInt("at."+project,0));
+        restoreProject();
         compact=getResources().getConfiguration().screenHeightDp<700;
         layout();
         showScene();
@@ -108,7 +106,13 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         super.onRequestPermissionsResult(code,names,results);
         if(live && camera==null) connect();
     }
-    protected void onResume(){super.onResume();live=true;connect();}
+    protected void onResume(){
+        super.onResume();
+        // Returning from a shared script can resume an older Studio activity.
+        if(!project.equals(Projects.active(prefs)) || !Objects.equals(raw,Projects.text(prefs,project))
+                || script!=null && index!=Projects.position(prefs,project,script))reloadProject();
+        live=true;connect();
+    }
     protected void onPause(){live=false;disconnect();super.onPause();}
     protected void onDestroy(){
         main.removeCallbacksAndMessages(null);
@@ -242,7 +246,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         clock.setTextSize(12);clock.setGravity(CENTER);clock.setCompoundDrawablePadding(dp(4));
         clock.setCompoundDrawables(Glyph.TIMER.drawable(clock,dp(15)),null,null,null);
         add(header,clock,66,44,0);
-        TextView review=inline(button("Review",this::review),Glyph.REVIEW,18);
+        TextView review=reviewButton=inline(button("Review",this::review),Glyph.REVIEW,18);
         surface(review,0,8);review.setTextSize(13);add(header,review,84,44,0);
         add(header,new Icon(Glyph.SETTINGS,"Camera settings",this::settings),42,44,0);
         stage=new FrameLayout(this);stage.setBackgroundColor(0xff050505);add(stack,stage,FULL,0,1);
@@ -306,6 +310,13 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         mini=inline(button("Cue",()->{card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);}),Glyph.SCRIPT,18);
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(FIT,dp(44),Gravity.TOP|Gravity.START);
         mp.setMargins(dp(12),dp(12),0,0);stage.addView(mini,mp);mini.setVisibility(View.GONE);
+        empty=column();empty.setBackground(shape(0xdc1d222c,14));pad(empty,16,14);
+        add(empty,text("Start a new project",19,WHITE,true),FULL,34,0);gap(empty,8);
+        add(empty,inline(primary("New script or paste",()->edit("",true)),Glyph.PLUS,18),FULL,48,0);gap(empty,7);
+        LinearLayout choicesRow=row();
+        add(choicesRow,inline(button("Import from files",()->pick(OPEN_SCRIPT)),Glyph.FOLDER,17),0,46,1.1f);
+        gap(choicesRow,6);add(choicesRow,inline(button("Projects",this::scripts),Glyph.SCRIPT,17),0,46,1);
+        empty.addView(choicesRow);stage.addView(empty,new FrameLayout.LayoutParams(cardPos));
         LinearLayout tools=row();pad(tools,13,0);
         FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(FULL,dp(46),Gravity.BOTTOM);tp.bottomMargin=dp(10);stage.addView(tools,tp);
         guide=new Icon(Glyph.GRID,"Toggle thirds grid",()->{
@@ -367,6 +378,13 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         if(lp.height!=target){lp.height=target;reader.setLayoutParams(lp);}
     }
     private void showScene(){
+        boolean blank=script==null;
+        empty.setVisibility(blank?View.VISIBLE:View.GONE);
+        enabled(reviewButton,!blank);
+        if(blank){
+            card.setVisibility(View.GONE);mini.setVisibility(View.GONE);
+            title.setText("Projects");lines.setText("");badges.removeAllViews();refresh();return;
+        }
         title.setText(script.title);
         lines.setText(script.scenes.get(index).words);
         indicator.setText(String.format(Locale.US,"%02d / %02d",index+1,script.scenes.size()));
@@ -378,20 +396,21 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         boolean busy=state!=State.IDLE, recording=state==State.LIVE||state==State.HOLD;
         record.stopping=busy;record.invalidate();record.setTooltipText(null);
         record.setContentDescription(state==State.COUNT?"Cancel countdown":busy?"Stop":"Record");
-        enabled(record,ready && (recording||!busy||state==State.COUNT));
+        enabled(record,script!=null && ready && (recording||!busy||state==State.COUNT));
         back.setText(recording?(state==State.HOLD?"Resume":"Pause"):"Previous");
         stacked(back,recording?(state==State.HOLD?Glyph.PLAY:Glyph.PAUSE):Glyph.PREVIOUS,23);
         enabled(back,recording || (!busy && index>0));
-        boolean last=index==script.scenes.size()-1;
-        next.setText(last?busy?"Scenes":"Review":"Next");next.setTextColor(WHITE);
-        stacked(next,last?(busy?Glyph.SCENES:Glyph.REVIEW):Glyph.FORWARD,23);
+        boolean last=script!=null && index==script.scenes.size()-1;
+        next.setText(script==null?"New script":last?busy?"Scenes":"Review":"Next");next.setTextColor(WHITE);
+        stacked(next,script==null?Glyph.PLUS:last?(busy?Glyph.SCENES:Glyph.REVIEW):Glyph.FORWARD,23);
         enabled(next,!busy || state==State.HOLD || state==State.LIVE);
         enabled(flip,!busy && lenses.size()>1);
         clock.setTextColor(busy?RED:MUTED);
         if(!busy)clock.setText(mic() && !config.silent?"00:00":"MUTE");
         grid.audio=state==State.LIVE && mic() && !config.silent?camera:null;grid.invalidate();
         if(state==State.HOLD)clock.setTextColor(ZINC);
-        updateCounts();style();readouts();
+        if(script!=null)updateCounts();
+        style();readouts();
     }
     private void updateCounts(){
         int current=count(project,index);
@@ -467,13 +486,14 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         } else if(state==State.IDLE && index>0){index--;showScene();}
     }
     private void next(){
+        if(script==null){edit("",true);return;}
         if(index+1<script.scenes.size()){index++;showScene();}
         else if(state==State.IDLE)review();else scenes();
     }
     static class Take {String project;int index;}
     private Take pending;
     private void record(){
-        if(!ready)return;
+        if(!ready || script==null)return;
         if(state==State.COUNT){state=State.IDLE;main.removeCallbacksAndMessages(countToken);hide.run();refresh();}
         else if(state==State.IDLE) {
             if(!mic() && !config.silent) {
@@ -542,38 +562,98 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     private void scripts(){
         if(!idle())return;
         Sheet s=new Sheet("Scripts");
-        s.action(Glyph.SCENES,"View scenes   ·   "+script.scenes.size(),true,()->{s.close();scenes();});
-        s.action(Glyph.EDIT,"Edit current script",false,()->{s.close();edit(raw,false);});
-        s.action(Glyph.PLUS,"New script or paste",false,()->{s.close();edit("",true);});
+        TextView addScript=inline(primary("New script or paste",()->{s.close();edit("",true);}),Glyph.PLUS,19);
+        add(s.box,addScript,FULL,48,0);gap(s.box,6);
         s.action(Glyph.FOLDER,"Import from files",false,()->{s.close();pick(OPEN_SCRIPT);});
-        String source=prefs.getString("source."+project,null);
-        if(source!=null)s.action(Glyph.RESET,"Refresh from linked file",false,()->{
-            s.close();readDocument(OPEN_SCRIPT,Uri.parse(source),true);
-        });
-        s.action(Glyph.EXPORT,"Export script",false,()->{
-            s.close();export=raw;
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/plain").putExtra(Intent.EXTRA_TITLE,script.slug()+".txt"),SAVE_SCRIPT);
-        });
-        s.label("On this phone");
-        ArrayList<String> ids=new ArrayList<>();
-        for(String key:prefs.getAll().keySet()) if(key.startsWith("script."))ids.add(key.substring(7));
-        if(!ids.contains("demo"))ids.add("demo");
-        ids.sort(Collections.reverseOrder());
-        for(String id:ids) {
-            String data=prefs.getString("script."+id,Script.SAMPLE);
-            Script other=new Script(data);
-            s.action(Glyph.SCRIPT,other.title+"   ·   "+other.scenes.size()+" scenes",id.equals(project),()->{
-                load(id,data);s.close();
+        if(script!=null){
+            s.label("Current project");
+            LinearLayout tools=row();
+            add(tools,inline(button("View scenes",()->{s.close();scenes();}),Glyph.SCENES,17),0,46,1);
+            gap(tools,6);
+            add(tools,inline(button("Edit script",()->{s.close();edit(raw,false);}),Glyph.EDIT,17),0,46,1);
+            s.box.addView(tools);gap(s.box,5);
+            String source=prefs.getString("source."+project,null);
+            if(source!=null)s.action(Glyph.RESET,"Refresh from linked file",false,()->{
+                s.close();readDocument(OPEN_SCRIPT,Uri.parse(source),true);
             });
+            s.action(Glyph.EXPORT,"Export script",false,()->{
+                s.close();export=raw;
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("text/plain").putExtra(Intent.EXTRA_TITLE,script.slug()+".txt"),SAVE_SCRIPT);
+            });
+            s.action(Glyph.RESET,"Clear all takes",false,()->resetProject(s,project,false)).setTextColor(ProjectActions.WARNING);
         }
+        List<String> ids=Projects.list(prefs);
+        s.label("Saved projects   ·   "+ids.size());
+        for(String id:ids)projectRow(s,id);
+        if(ids.isEmpty())s.label("Save or import a script to get started.");
         s.show();
     }
-    private void load(String id,String data){
-        script=new Script(data);project=id;raw=data;
-        index=Math.min(script.scenes.size()-1,prefs.getInt("at."+id,0));
-        prefs.edit().putString("script."+id,data).putString("active",id).apply();
-        showScene();
+    private void projectRow(Sheet s,String id){
+        Script other=new Script(Projects.text(prefs,id));
+        boolean current=id.equals(project);
+        int count=prefs.getInt("total."+id,0);
+        int at=Projects.position(prefs,id,other)+1;
+        LinearLayout row=row();surface(row,current?0xff35435a:DIM,11);pad(row,4,0);
+        LinearLayout open=column();pad(open,10,10);
+        TextView name=text(other.title,16,WHITE,true);single(name);
+        if(current){
+            name.setCompoundDrawables(Glyph.CHECK.drawable(name,dp(16)),null,null,null);
+            name.setCompoundDrawablePadding(dp(6));
+        }
+        add(open,name,FULL,24,0);
+        long created=Projects.created(prefs,id);
+        String date=created>0?new SimpleDateFormat("MMM d, HH:mm",Locale.getDefault()).format(new Date(created)):"Sample";
+        String summary="Scene "+at+"/"+other.scenes.size()+"   ·   "+count+(count==1?" take":" takes")+"   ·   "+date;
+        TextView details=text(summary,12,MUTED,false);single(details);add(open,details,FULL,22,0);
+        open.setContentDescription("Open "+other.title+", "+summary);
+        open.setOnClickListener(v->{
+            if(!idle() || Projects.text(prefs,id)==null)return;
+            prefs.edit().putString("active",id).apply();reloadProject();s.close();
+        });
+        add(row,open,0,FIT,1);
+        Icon remove=new Icon(Glyph.DELETE,"Delete project "+other.title,()->resetProject(s,id,true));
+        remove.tint=ProjectActions.WARNING;add(row,remove,48,52,0);
+        s.box.addView(row);gap(s.box,7);
+    }
+    private void resetProject(Sheet s,String id,boolean delete){
+        if(!idle())return;
+        ProjectActions.confirm(this,prefs,id,delete,()->{
+            s.close();reloadProject();
+            if(delete && script!=null)scripts();
+        });
+    }
+    private void restoreProject(){
+        project=Projects.active(prefs);
+        raw=Projects.text(prefs,project);
+        script=raw==null?null:new Script(raw);
+        index=script==null?0:Projects.position(prefs,project,script);
+    }
+    private void reloadProject(){
+        restoreProject();
+        card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);
+        hide.run();showScene();
+    }
+    private void saveScript(String value,boolean fresh,Uri source){
+        boolean split=!fresh && !Objects.equals(value,raw) && Projects.hasHistory(prefs,project);
+        String link=source!=null?source.toString():split?prefs.getString("source."+project,null):null;
+        String id=project;
+        if(fresh || split || script==null)id=Projects.create(prefs,value);
+        else{
+            new Script(value);
+            SharedPreferences.Editor e=prefs.edit().putString("script."+id,value);
+            if(!Objects.equals(value,raw))e.putInt("at."+id,0);
+            e.apply();
+        }
+        if(link!=null){
+            try {
+                getContentResolver().takePersistableUriPermission(Uri.parse(link),Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                prefs.edit().putString("source."+id,link).apply();
+            }catch(SecurityException unavailable){toast("Saved locally. This provider does not support a lasting link.");}
+        }
+        reloadProject();
+        if(split)toast("Saved a new version. Earlier takes stay with the original.");
+        else if(fresh)flash("New project   ·   Scene 1");
     }
     private void edit(String data,boolean fresh){
         edit(data,fresh,null);
@@ -589,19 +669,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         s.box.addView(field);gap(s.box,12);
         TextView save=primary("Save script",()->{
             try {
-                String value=field.getText().toString();
-                boolean split=!fresh && countAll(project)>0 && !raw.equals(value);
-                String id=fresh||split?Long.toString(System.currentTimeMillis()):project;
-                String link=source==null?prefs.getString("source."+project,null):source.toString();
-                load(id,value);
-                if(source!=null || split && link!=null){
-                    try {
-                        getContentResolver().takePersistableUriPermission(Uri.parse(link),Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        prefs.edit().putString("source."+id,link).apply();
-                    } catch(SecurityException unavailable){toast("Saved locally. This provider does not support a lasting link.");}
-                }
+                saveScript(field.getText().toString(),fresh,source);
                 s.close();
-                if(split)toast("Saved a new version. Earlier takes stay with the original.");
             }catch(IllegalArgumentException e){field.setError(e.getMessage());}
         });
         inline(save,Glyph.CHECK,19);add(s.wrap,save,FULL,48,0);s.show();
@@ -613,6 +682,7 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
     protected void onActivityResult(int code,int result,Intent intent){
         super.onActivityResult(code,result,intent);
         if(code==13){
+            if(!project.equals(Projects.active(prefs)) || script==null){reloadProject();return;}
             if(result==RESULT_OK && intent!=null){
                 index=intent.getIntExtra("scene",index);card.setVisibility(View.VISIBLE);mini.setVisibility(View.GONE);
             }
@@ -645,7 +715,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
                         main.post(()->{
                             if(isDestroyed() || !idle() || !project.equals(startingProject))return;
                             if(linked && data.equals(raw)){toast("Script is already up to date.");return;}
-                            edit(data,!linked,uri);
+                            if(linked)edit(data,false,uri);
+                            else saveScript(data,true,uri);
                         });
                     } else {
                         Look parsed=Look.parse(new StringReader(data),"Custom");
@@ -658,9 +729,8 @@ public class Studio extends Widgets implements TextureView.SurfaceTextureListene
         });
     }
     private int count(String id,int num){return prefs.getInt("count."+id+"."+num,0);}
-    private int countAll(String id){return prefs.getInt("total."+id,0);}
     private void review(){
-        if(idle())startActivityForResult(new Intent(this,Review.class).putExtra("project",project).putExtra("scene",index),13);
+        if(script!=null && idle())startActivityForResult(new Intent(this,Review.class).putExtra("project",project).putExtra("scene",index),13);
     }
     private void monitor(){
         if(camera!=null)camera.monitor(assist,threshold,previewOnly,mirror);
